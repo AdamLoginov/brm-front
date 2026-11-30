@@ -6,10 +6,9 @@
     <div v-if="loading" class="p-3 text-secondary">Загрузка…</div>
     <template v-else-if="book">
         <!-- новый код chat: итог по всем сменам выбранной книги -->
-        <div class="d-flex align-items-center gap-2 border rounded-3 bg-body-tertiary px-3 py-2 mt-2">
-            <i class="bi bi-clock text-primary" aria-hidden="true"></i>
-            <span>Отработано за месяц</span>
-            <strong>{{ quantityDisplay(monthWorkedHours,2) }} чел.-ч</strong>
+        <div class="d-flex flex-wrap align-items-center column-gap-4 row-gap-1 border rounded-3 bg-body-tertiary px-3 py-2 mt-2">
+            <span><i class="bi bi-clock text-primary me-1" aria-hidden="true"></i> Отработано за месяц <strong class="text-nowrap">{{ quantityDisplay(monthHours.worked,2) }} чел.-ч</strong></span>
+            <span>Распределено по работам <strong class="text-nowrap">{{ quantityDisplay(monthHours.distributed,2) }} чел.-ч</strong></span>
         </div>
         <!-- новый код chat: поиск по работам всей месячной книги -->
         <div class="mt-3"><label for="work-book-search" class="form-label">Поиск работы по всей книге</label><input id="work-book-search" v-model="workSearch" :disabled="!!editor" type="search" class="form-control form-control-sm" placeholder="Наименование работы"></div>
@@ -28,7 +27,7 @@
         <div class="d-flex align-items-center justify-content-between"><h3 class="fs-6 mb-0">{{ selectedDay?.date.split('-').reverse().join('.') }}</h3><button class="btn btn-outline-primary btn-sm" :disabled="!!editor||!selectedDay" @click="editor={shift:null,key:Date.now()}">Добавить цех / смену</button></div>
         <div v-if="!dayShifts.length&&!editor" class="text-secondary p-3 border rounded-3 mt-3">Записей за этот день нет.</div>
         <!-- --------- новый код chat: все данные сохранённой смены доступны без открытия формы -->
-        <article v-for="shift in (editor ? [] : dayShifts)" :key="shift.ID" class="shift-summary mt-3">
+        <article v-for="{shift, worked, distributed} in (editor ? [] : dayShifts)" :key="shift.ID" class="shift-summary mt-3">
             <header class="shift-summary-header">
                 <div class="shift-summary-title">
                     <span class="shift-summary-icon"><i class="bi bi-journal-text" aria-hidden="true"></i></span>
@@ -41,11 +40,11 @@
             </header>
             <div class="shift-summary-totals">
                 <span>Сотрудники <strong>{{ shift.employees.length }}</strong></span>
-                <span>Отработано <strong>{{ quantityDisplay(sumHours(shift.employees,'hours_hundredths'),2) }} ч</strong></span>
+                <span>Отработано <strong>{{ quantityDisplay(worked,2) }} ч</strong></span>
                 <span>Работы <strong>{{ shift.tasks.length }}</strong></span>
-                <span>Распределено <strong>{{ quantityDisplay(sumHours(shift.tasks,'hours_hundredths'),2) }} чел.-ч</strong></span>
-                <span v-if="sumHours(shift.employees,'hours_hundredths')>sumHours(shift.tasks,'hours_hundredths')" class="shift-hours-warning">Не распределено: {{ quantityDisplay(sumHours(shift.employees,'hours_hundredths')-sumHours(shift.tasks,'hours_hundredths'),2) }} ч</span>
-                <span v-else-if="sumHours(shift.tasks,'hours_hundredths')>sumHours(shift.employees,'hours_hundredths')" class="shift-hours-warning">Превышение: {{ quantityDisplay(sumHours(shift.tasks,'hours_hundredths')-sumHours(shift.employees,'hours_hundredths'),2) }} ч</span> <!-- новый код chat -->
+                <span>Распределено <strong>{{ quantityDisplay(distributed,2) }} чел.-ч</strong></span>
+                <span v-if="worked>distributed" class="shift-hours-warning">Не распределено: {{ quantityDisplay(worked-distributed,2) }} ч</span>
+                <span v-else-if="distributed>worked" class="shift-hours-warning">Превышение: {{ quantityDisplay(distributed-worked,2) }} ч</span> <!-- новый код chat -->
                 <span v-else class="shift-hours-complete"><i class="bi bi-check2 me-1" aria-hidden="true"></i>Часы распределены</span>
             </div>
             <div class="shift-summary-content">
@@ -68,7 +67,7 @@
                             <tbody><template v-for="(task,index) in shift.tasks" :key="task.ID">
                                 <tr class="saved-work-row" :class="{'accounted-row':task.accounted}"> <!-- новый код chat -->
                                     <td class="text-secondary text-center">{{ index+1 }}</td>
-                                    <td class="saved-work-name">{{ task.name }} <span v-if="task.accounted" class="small ms-1">· Учтён</span></td> <!-- новый код chat -->
+                                    <td class="saved-work-name">{{ task.name }} <span v-if="task.accounted" class="small ms-1">· Не учтён</span></td> <!-- новый код chat -->
                                     <td class="text-center">{{ task.unit_id ? unitName(task.unit_id) : '—' }}</td> <!-- новый код chat: единица отдельно от объёма -->
                                     <td>{{ workQuantity(task) ? quantityDisplay(workQuantity(task),3) : '—' }}</td>
                                     <td class="text-center">{{ task.hours_not_specified ? '—' : quantityDisplay(task.hours_hundredths,2) }}</td> <!-- новый код chat -->
@@ -108,14 +107,24 @@ const searchResults=computed(()=>{
 });
 watch(bookID,()=>{workSearch.value='';});
 // --------- конец нового кода chat
-const selectedDay=computed(()=>book.value?.days.find(d=>d.ID===dayID.value));const dayShifts=computed(()=>book.value?.shifts.filter(s=>s.day_id===dayID.value)||[]);
-const hasEntries=id=>book.value?.shifts.some(s=>s.day_id===id);const shopName=id=>refs.value.workshops.find(s=>s.ID===id)?.name||'Цех';const sumHours=(rows,key)=>rows.reduce((s,r)=>s+r[key],0);
-const monthWorkedHours = computed(() => (book.value?.shifts || []).reduce(
-    (total, shift) => total + sumHours(shift.employees || [], 'hours_hundredths'), 0
-)); // новый код chat: суммируем часы сотрудников в сотых до форматирования
+const selectedDay=computed(()=>book.value?.days.find(d=>d.ID===dayID.value));
+const hasEntries=id=>book.value?.shifts.some(s=>s.day_id===id);const shopName=id=>refs.value.workshops.find(s=>s.ID===id)?.name||'Цех';
+// --------- новый код chat: одни и те же итоги смены для дня и выбранного месяца
+const shiftsWithHours = computed(() => (book.value?.shifts || []).map(shift => ({
+    shift,
+    worked: (shift.employees || []).reduce((total, employee) => total + employee.hours_hundredths, 0),
+    distributed: allocatedWorkHours(shift.tasks || [])
+})));
+const dayShifts = computed(() => shiftsWithHours.value.filter(({shift}) => shift.day_id === dayID.value));
+const monthHours = computed(() => shiftsWithHours.value.reduce((total, {worked, distributed}) => {
+    total.worked += worked;
+    total.distributed += distributed;
+    return total;
+}, {worked: 0, distributed: 0}));
+// --------- конец нового кода chat
 // --------- новый код chat: названия справочников для подробного просмотра смены
 // новый код chat: компактное имя, полное ФИО доступно при наведении.
-import { compactEmployeeName } from './workOrderHelpers'; // новый код chat
+import { allocatedWorkHours, compactEmployeeName } from './workOrderHelpers'; // новый код chat
 const unitName = id => refs.value.units.find(unit => unit.ID === id)?.name || '—';
 const taskBlockName = task => { // новый код chat: поддержка блока без позиции и старых записей
     const position = refs.value.positions.find(row => row.ID === task.position_id);
@@ -138,7 +147,7 @@ const canLeave=()=>!editor.value||confirm('Покинуть книгу без с
 watch(()=>route.fullPath,()=>{importOpen.value=false;editor.value=null;book.value=null;dayID.value=0;bookID.value=0;createOpen.value=false;referencesOpen.value=false;notice.value='';load();},{immediate:true});onBeforeUnmount(()=>version++); // новый код chat: закрываем импорт при смене договора
 </script>
 <style scoped>
-/* новый код chat: отметка учтённых работ в книге и поиске */
+/* новый код chat: отметка исключённых работ в книге и поиске */
 .accounted-row>td{background:#fce8e8;}
 .work-order-page {font-size:13px;} :deep(.btn),:deep(.form-control),:deep(.form-select){font-size:13px;} :deep(label){font-weight:500;}
 /* --------- новый код chat: подробная карточка смены, без скрытых данных */

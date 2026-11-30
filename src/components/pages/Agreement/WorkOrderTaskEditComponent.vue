@@ -11,7 +11,7 @@
                 <div class="col-sm-4"><label class="form-label">Чел.-ч</label><QuantityInputComponent v-model="form.hours" class="form-control form-control-sm" placeholder="—" /></div>
                 <div class="col-sm-6"><label class="form-label">Позиция</label><select v-model="form.position_id" class="form-select form-select-sm" @change="selectPosition"><option :value="0">—</option><option v-for="position in positions" :key="position.ID" :value="position.ID">{{ position.number }} · {{ position.name }}</option></select></div>
                 <div class="col-sm-6"><label class="form-label">Блок</label><select v-model="form.block_id" class="form-select form-select-sm" @change="form.position_id=0"><option :value="0">—</option><option v-for="block in blocks" :key="block.ID" :value="block.ID">{{ block.name }}</option></select></div>
-                <div class="col-12"><label class="d-flex gap-2 align-items-center"><input v-model="form.accounted" type="checkbox" class="form-check-input m-0">Учтён</label></div>
+                <div class="col-12"><label class="d-flex gap-2 align-items-center"><input v-model="form.accounted" type="checkbox" class="form-check-input m-0">Не учтён</label></div>
             </div>
             <h4 class="fs-6 mt-3">Материалы</h4>
             <div v-for="(usage,index) in form.materials" :key="index" class="d-flex gap-2 mb-2">

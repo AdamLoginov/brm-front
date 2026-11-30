@@ -37,7 +37,7 @@
                 <div class="d-flex flex-wrap gap-3 border rounded-3 bg-white p-3 mb-3">
                     <strong>{{ selectionTitle }}</strong> <!-- новый код chat -->
                     <span class="ms-auto">Работ: <strong>{{ groupedRows.length }}</strong> · Записей: {{ rows.length }}</span>
-                    <span>Всего человеко-часов: <strong :class="{'text-danger':groupedRows.some(group=>group.missingHours)}">{{ quantityDisplay(totalHours,2) }}</strong></span>
+                    <span>Всего человеко-часов: <strong :class="{'text-danger':groupedRows.some(group=>!group.accounted && group.missingHours)}">{{ quantityDisplay(totalHours,2) }}</strong></span> <!-- новый код chat -->
                 </div>
                 <div class="border rounded-3 overflow-hidden bg-white mb-3">
                     <div class="table-responsive"><table class="table table-sm align-middle mb-0">
@@ -108,7 +108,7 @@
                 <!-- новый код chat: ссылка открывает исходную книгу на дате выбранной работы -->
                 <!-- новый код chat: SVG-действия с подсказками и доступными названиями -->
                 <!-- новый код chat: действия расположены в одну строку -->
-                <tbody><tr v-for="row in selectedGroup.rows" :key="row.task.ID"><td class="text-nowrap">{{ dateLabel(row.date) }}</td><td>{{ row.shift.number }}</td><td><RouterLink :to="{name:'agreement-work-orders',params:{id:route.params.id},query:{book:route.params.bookId,date:row.date}}" title="Открыть день в книге наряд-заданий">{{ row.task.name }}</RouterLink></td><td class="text-end" :class="{'text-danger':!workQuantity(row.task)}">{{ workQuantity(row.task)?quantityDisplay(workQuantity(row.task),3):'—' }}</td><td>{{ unitName(row.task.unit_id) }}</td><td class="text-end" :class="{'text-danger':hoursMissing(row.task)}">{{ hoursMissing(row.task)?'—':quantityDisplay(row.task.hours_hundredths,2) }}</td><td><div v-for="usage in row.task.materials" :key="usage.ID">{{ materialName(usage.material_id) }} — {{ quantityDisplay(usage.quantity_thousandths) }} {{ materialUnit(usage.material_id) }}</div><span v-if="!row.task.materials?.length">—</span></td><td><div class="d-flex align-items-center gap-2 flex-nowrap"><label class="d-flex gap-1 align-items-center text-nowrap m-0" title="Учтён"><input type="checkbox" class="form-check-input m-0" aria-label="Учтён" :checked="row.task.accounted" :disabled="taskBusy||!!editingRow" @change="toggleAccounted(row,$event)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></label><button type="button" class="task-action flex-shrink-0" title="Изменить работу" aria-label="Изменить работу" :disabled="taskBusy||!!editingRow" @click="editingRow=row;taskError=''"><i class="bi bi-pencil" aria-hidden="true"></i></button></div></td></tr></tbody>
+                <tbody><tr v-for="row in selectedGroup.rows" :key="row.task.ID"><td class="text-nowrap">{{ dateLabel(row.date) }}</td><td>{{ row.shift.number }}</td><td><RouterLink :to="{name:'agreement-work-orders',params:{id:route.params.id},query:{book:route.params.bookId,date:row.date}}" title="Открыть день в книге наряд-заданий">{{ row.task.name }}</RouterLink></td><td class="text-end" :class="{'text-danger':!workQuantity(row.task)}">{{ workQuantity(row.task)?quantityDisplay(workQuantity(row.task),3):'—' }}</td><td>{{ unitName(row.task.unit_id) }}</td><td class="text-end" :class="{'text-danger':hoursMissing(row.task)}">{{ hoursMissing(row.task)?'—':quantityDisplay(row.task.hours_hundredths,2) }}</td><td><div v-for="usage in row.task.materials" :key="usage.ID">{{ materialName(usage.material_id) }} — {{ quantityDisplay(usage.quantity_thousandths) }} {{ materialUnit(usage.material_id) }}</div><span v-if="!row.task.materials?.length">—</span></td><td><div class="d-flex align-items-center gap-2 flex-nowrap"><label class="d-flex gap-1 align-items-center text-nowrap m-0" title="Не учтён"><input type="checkbox" class="form-check-input m-0" aria-label="Не учтён" :checked="row.task.accounted" :disabled="taskBusy||!!editingRow" @change="toggleAccounted(row,$event)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></label><button type="button" class="task-action flex-shrink-0" title="Изменить работу" aria-label="Изменить работу" :disabled="taskBusy||!!editingRow" @click="editingRow=row;taskError=''"><i class="bi bi-pencil" aria-hidden="true"></i></button></div></td></tr></tbody>
                 <tfoot><tr><th colspan="3">Итого</th><th class="text-end" :class="{'text-danger':selectedGroup.missingQuantity}">{{ quantityDisplay(selectedGroup.quantity,2) }}</th><td>{{ unitName(selectedGroup.unitID) }}</td><th class="text-end" :class="{'text-danger':selectedGroup.missingHours}">{{ quantityDisplay(selectedGroup.hours,2) }}</th><td colspan="2"></td></tr></tfoot>
             </table></div>
             <p v-if="selectedGroup.missingQuantity||selectedGroup.missingHours" class="text-danger mt-2 mb-0">Незаполненные значения приняты за 0. Итоги с пропусками выделены красным.</p>
@@ -288,7 +288,7 @@ const sumMaterials=source=>{
 const groupedRows=computed(()=>{
     const groups=new Map();
     for(const row of rows.value){
-        const task=row.task,key=task.accounted?`accounted:${task.ID}`:JSON.stringify([task.name.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU'),task.unit_id||0]); // новый код chat: учтённые записи никогда не объединяются
+        const task=row.task,key=task.accounted?`accounted:${task.ID}`:JSON.stringify([task.name.trim().replace(/\s+/g,' ').toLocaleLowerCase('ru-RU'),task.unit_id||0]); // новый код chat: отмеченные записи никогда не объединяются
         if(!groups.has(key))groups.set(key,{key,accounted:!!task.accounted,name:task.name,unitID:task.unit_id,rows:[],quantity:0,hours:0,missingQuantity:false,missingHours:false});
         const group=groups.get(key);
         group.rows.push(row);
@@ -297,7 +297,7 @@ const groupedRows=computed(()=>{
         group.missingQuantity||=!workQuantity(task);
         group.missingHours||=hoursMissing(task);
     }
-    return [...groups.values()].map(group=>({...group,materials:sumMaterials(group.rows)})).sort((a,b)=>Number(a.accounted)-Number(b.accounted)||a.name.trim().localeCompare(b.name.trim(),'ru',{sensitivity:'base',numeric:true})); // новый код chat: работы по алфавиту, учтённые остаются внизу
+    return [...groups.values()].map(group=>({...group,materials:sumMaterials(group.rows)})).sort((a,b)=>Number(a.accounted)-Number(b.accounted)||a.name.trim().localeCompare(b.name.trim(),'ru',{sensitivity:'base',numeric:true})); // новый код chat: работы по алфавиту, отмеченные остаются внизу
 });
 const totalHours=computed(()=>groupedRows.value.filter(group=>!group.accounted).reduce((sum,group)=>sum+group.hours,0)); // новый код chat
 const materialTotals=computed(()=>sumMaterials(rows.value.filter(row=>!row.task.accounted))); // новый код chat: списания склада остаются неизменными
@@ -356,7 +356,7 @@ onBeforeUnmount(()=>version++);
 .work-link:hover{text-decoration:underline;color:#0d6efd;}
 .work-link:focus-visible{outline:2px solid #86b7fe;outline-offset:3px;}
 .materials-cell{min-width:180px;font-size:12px;}
-/* новый код chat: учтённые работы показаны отдельно и исключены из общих итогов */
+/* новый код chat: отмеченные работы показаны отдельно и исключены из общих итогов */
 .accounted-row>td{background:#fce8e8;}
 </style>
 <!-- --------- конец нового кода chat -->

@@ -59,7 +59,7 @@
     </fieldset>
 </form></template>
 <script setup>
-import {reactive,ref,computed,nextTick} from 'vue';import api from '../../../api';import MultiSelect from '../../MultiSelect.vue';import QuantityInputComponent from '../../QuantityInputComponent.vue';import WorkOrderTaskComponent from './WorkOrderTaskComponent.vue';import {workError,quantityText,quantityDisplay,scaledQuantity,employeeName,workQuantity} from './workOrderHelpers'; // новый код chat: объёмы до тысячных
+import {reactive,ref,computed,nextTick} from 'vue';import api from '../../../api';import MultiSelect from '../../MultiSelect.vue';import QuantityInputComponent from '../../QuantityInputComponent.vue';import WorkOrderTaskComponent from './WorkOrderTaskComponent.vue';import {workError,quantityText,quantityDisplay,scaledQuantity,employeeName,workQuantity,allocatedWorkHours} from './workOrderHelpers'; // новый код chat
 const props=defineProps({agreementId:[String,Number],dayId:Number,date:String,shift:Object,refs:Object,materials:Array});const emit=defineEmits(['saved','close']);const busy=ref(false),error=ref('');
 const form=reactive({day_id:props.dayId,workshop_id:props.shift?.workshop_id||0,number:props.shift?.number||1,version:props.shift?.version||0,employees:(props.shift?.employees||[]).map(e=>({employee_card_id:e.employee_card_id,hours:quantityText(e.hours_hundredths,2)})),tasks:(props.shift?.tasks||[]).map(t=>({block_id:t.block_id||props.refs.positions.find(p=>p.ID===t.position_id)?.block_id||0,position_id:t.position_id,accounted:!!t.accounted,name:t.name,unit_id:t.unit_id,quantity_precision:workQuantity(t)%10 ? 3 : 2,quantity:workQuantity(t)?quantityText(workQuantity(t),3):'',hours:t.hours_not_specified?'':quantityText(t.hours_hundredths,2),materials:t.materials.map(m=>({material_id:m.material_id,quantity:quantityText(m.quantity_thousandths)}))}))}); // новый код chat: пустой объём остаётся пустым при редактировании
 const initial=JSON.stringify(form);const cancel=()=>{if(JSON.stringify(form)===initial||confirm('Закрыть форму без сохранения изменений?'))emit('close');};
@@ -106,7 +106,8 @@ const selectedEmployeeIDs = computed({
 });
 const fillEmployeeHours = () => { form.employees.forEach(row => { row.hours = '11'; }); };
 // --------- конец нового кода chat
-const employeeHours=computed(()=>form.employees.reduce((sum,e)=>sum+(scaledQuantity(e.hours)||0),0));const taskHours=computed(()=>form.tasks.reduce((sum,t)=>sum+(scaledQuantity(t.hours)||0),0));
+const employeeHours=computed(()=>form.employees.reduce((sum,e)=>sum+(scaledQuantity(e.hours)||0),0));
+const taskHours = computed(() => allocatedWorkHours(form.tasks, task => scaledQuantity(task.hours))); // новый код chat
 const hoursMessage=computed(()=>taskHours.value>employeeHours.value?'Часы работ превышают часы сотрудников. Можно сохранить.':taskHours.value<employeeHours.value?'Распределены не все часы. Можно сохранить.':'Часы распределены полностью'); // новый код chat
 const availableMaterials=computed(()=>props.materials.filter(m=>m.workshop_id===form.workshop_id).map(m=>({...m,available:m.balance+(props.shift?.tasks||[]).flatMap(t=>t.materials).filter(u=>u.material_id===m.ID).reduce((s,u)=>s+u.quantity_thousandths,0)})));
 // --------- новый код chat: независимые копии строк и устойчивые ключи при удалении
