@@ -7,7 +7,7 @@
             <span v-if="book" class="ms-auto">{{ monthLabel }}</span>
             <button v-if="book" type="button" class="btn btn-outline-primary btn-sm" :disabled="statementExporting||loading" @click="exportStatement(true)">Скачать архив ведомостей</button> <!-- новый код chat -->
             <button v-if="book" type="button" class="btn btn-outline-primary btn-sm" :disabled="statementExporting||loading||!canExportStatement" @click="exportStatement">{{ statementExporting?'Выгрузка…':String(positionID).startsWith('block:')?'Выгрузить работы без позиции в шаблон':'Выгрузить выбранную позицию в шаблон' }}</button> <!-- новый код chat -->
-            <button v-if="book" type="button" class="btn btn-outline-success btn-sm" :disabled="exporting||loading" @click="exportExcel">{{ exporting?'Выгрузка…':'Выгрузить все позиции в Excel' }}</button> <!-- новый код chat -->
+            <button v-if="book" type="button" class="btn btn-outline-success btn-sm" :disabled="exporting||loading" @click="openExcelDialog">Выгрузить все позиции в Excel</button>
         </header>
         <div v-if="error" class="alert alert-danger" role="alert">{{ error }} <button class="btn btn-link btn-sm" @click="load">Повторить</button></div>
         <div v-if="loading" class="p-3 text-secondary">Загрузка…</div>
@@ -56,6 +56,46 @@
                 </section>
             </template>
         </template>
+        <!-- новый код chat: режимы выгрузки всех позиций -->
+        <WorkOrderDialog v-if="excelDialog && book" compact icon="bi-file-earmark-spreadsheet"
+            title="Выгрузка работ по позициям" :subtitle="monthLabel" :busy="exporting" @close="excelDialog=false">
+            <form id="position-export-form" class="position-export" @submit.prevent="exportExcel">
+                <fieldset :disabled="exporting">
+                    <legend class="export-label">Режим выгрузки</legend>
+                    <div class="export-modes">
+                        <input id="export-month" v-model="exportMode" class="btn-check" name="position-export-mode" type="radio" value="month">
+                        <label for="export-month">Весь месяц</label>
+                        <input id="export-periods" v-model="exportMode" class="btn-check" name="position-export-mode" type="radio" value="periods">
+                        <label for="export-periods">Сравнить два периода</label>
+                    </div>
+                </fieldset>
+                <template v-if="exportMode==='periods'">
+                    <!-- новый код chat: фиксируем края месяца и связываем внутренние даты -->
+                    <fieldset :disabled="exporting" class="export-period">
+                        <legend class="export-label">Период 1</legend>
+                        <div class="row g-2">
+                            <label class="col-12 col-sm-6">С даты<input :value="monthStart" type="date" disabled class="form-control form-control-sm mt-1"></label>
+                            <label class="col-12 col-sm-6">По дату включительно<input v-model="firstPeriodEnd" type="date" required :min="monthStart" :max="shiftDate(monthEnd,-1)" class="form-control form-control-sm mt-1"></label>
+                        </div>
+                    </fieldset>
+                    <fieldset :disabled="exporting" class="export-period">
+                        <legend class="export-label">Период 2</legend>
+                        <div class="row g-2">
+                            <label class="col-12 col-sm-6">С даты<input v-model="secondPeriodStart" type="date" required :min="shiftDate(monthStart,1)" :max="monthEnd" class="form-control form-control-sm mt-1"></label>
+                            <label class="col-12 col-sm-6">По дату включительно<input :value="monthEnd" type="date" disabled class="form-control form-control-sm mt-1"></label>
+                        </div>
+                    </fieldset>
+                </template>
+                <div v-if="periodError || excelError" class="alert alert-danger py-2 mt-3 mb-0" role="alert">{{ periodError || excelError }}</div>
+            </form>
+            <template #footer>
+                <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="exporting" @click="excelDialog=false">Отмена</button>
+                <button type="submit" form="position-export-form" class="btn btn-primary btn-sm" :disabled="exporting || !!periodError">
+                    <span v-if="exporting" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                    <i v-else class="bi bi-download me-1" aria-hidden="true"></i>{{ exporting ? 'Выгрузка…' : 'Скачать Excel' }}
+                </button>
+            </template>
+        </WorkOrderDialog>
         <!-- новый код chat: расшифровка суммы с исходными датами и сменами -->
         <WorkOrderDialog v-if="selectedGroup" title="Исходные записи работы" :busy="taskBusy" @close="closeTaskDialog">
             <div v-if="taskError" class="alert alert-danger py-2">{{ taskError }}</div> <!-- новый код chat -->
@@ -107,6 +147,32 @@ const toggleAccounted=async(row,event)=>{
 // --------- конец нового кода chat
 // --------- новый код chat: выгрузка всей книги независимо от выбранных фильтров
 const exporting=ref(false);
+const excelDialog=ref(false), exportMode=ref('month'), excelError=ref('');
+// --------- новый код chat: одна общая граница для двух частей месяца
+const firstPeriodEnd=ref('');
+function shiftDate(value, days) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+    const date=new Date(value+'T00:00:00Z');
+    date.setUTCDate(date.getUTCDate()+days);
+    return date.toISOString().slice(0,10);
+}
+const secondPeriodStart=computed({
+    get:()=>shiftDate(firstPeriodEnd.value,1),
+    set:value=>{ firstPeriodEnd.value=shiftDate(value,-1); }
+});
+function openExcelDialog(){
+    exportMode.value='month';
+    firstPeriodEnd.value=monthStart.value.slice(0,8)+'15';
+    excelError.value='';
+    excelDialog.value=true;
+}
+const periodError=computed(()=>{
+    if(exportMode.value!=='periods')return '';
+    if(!firstPeriodEnd.value)return 'Выберите конец первого периода или начало второго.';
+    if(firstPeriodEnd.value<monthStart.value || firstPeriodEnd.value>=monthEnd.value)return 'В каждом периоде должен быть хотя бы один день выбранного месяца.';
+    return '';
+});
+// --------- конец нового кода chat
 // --------- новый код chat: ведомость выбранной позиции, виртуальные группы недоступны
 const statementExporting=ref(false);
 const canExportStatement=computed(()=>typeof positionID.value==='number'?positionID.value>0:/^block:[1-9]\d*$/.test(String(positionID.value))); // новый код chat
@@ -128,15 +194,19 @@ const exportStatement=async(all=false)=>{
 };
 // --------- конец нового кода chat
 const exportExcel=async()=>{
-    if(exporting.value||!book.value)return;
+    if(exporting.value||!book.value||periodError.value)return;
     const id=route.params.id,bookId=route.params.bookId,month=book.value.month,year=book.value.year;
-    exporting.value=true;error.value='';
+    const compare=exportMode.value==='periods';
+    const params=compare?{from1:monthStart.value,to1:firstPeriodEnd.value,from2:secondPeriodStart.value,to2:monthEnd.value}:{};
+    exporting.value=true;excelError.value='';
     try{
-        const response=await api.get(`/agreements/${id}/work-orders/books/${bookId}/positions/excel`,{responseType:'blob'});
+        const response=await api.get(`/agreements/${id}/work-orders/books/${bookId}/positions/excel`,{responseType:'blob',params});
+        if(id!==route.params.id || bookId!==route.params.bookId)return;
         const url=URL.createObjectURL(response.data),link=document.createElement('a');
-        link.href=url;link.download=`Работы_по_позициям_${String(month).padStart(2,'0')}_${year}.xlsx`;
+        link.href=url;link.download=compare?`Работы_по_позициям_${params.from1}_${params.to1}__${params.from2}_${params.to2}.xlsx`:`Работы_по_позициям_${String(month).padStart(2,'0')}_${year}.xlsx`;
         document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(e){if(String(route.params.id)===String(id)&&String(route.params.bookId)===String(bookId))error.value=e.response?.data instanceof Blob?await e.response.data.text():workError(e);}
+        excelDialog.value=false;
+    }catch(e){if(id===route.params.id && bookId===route.params.bookId)excelError.value=e.response?.data instanceof Blob?await e.response.data.text():workError(e);}
     finally{exporting.value=false;}
 };
 // --------- конец нового кода chat
@@ -227,6 +297,7 @@ watch([positionID,book,dateFrom,dateTo],()=>{selectedGroup.value=null;});
 const load=async()=>{
     const current=++version,id=route.params.id,bookId=route.params.bookId;
     resetDates(); // новый код chat: новая книга открывается за весь месяц
+    excelDialog.value=false;
     loading.value=true;error.value='';book.value=null;positionID.value=0; // новый код chat
     try{
         const [detail,references,stock]=await Promise.all([api.get(`/agreements/${id}/work-orders/books/${bookId}`),api.get(`/agreements/${id}/work-references`),api.get(`/agreements/${id}/warehouse`)]);
@@ -243,6 +314,15 @@ onBeforeUnmount(()=>version++);
 // --------- конец нового кода chat
 </script>
 <style scoped>
+/* --------- новый код chat: переключатель режимов и поля периодов в стиле форм договора */
+.export-label { float: none; width: auto; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
+.export-modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px; padding: 3px; border: 1px solid var(--bs-border-color); border-radius: 8px; background: var(--bs-tertiary-bg); }
+.export-modes label { display: grid; place-items: center; padding: 5px 8px; border: 1px solid transparent; border-radius: 5px; line-height: 1.3; text-align: center; cursor: pointer; }
+.export-modes .btn-check:checked + label { border-color: var(--bs-border-color); background: var(--bs-body-bg); color: var(--bs-primary); font-weight: 600; }
+.export-modes .btn-check:focus-visible + label { outline: 2px solid var(--bs-primary); }
+.export-period { margin-top: 14px; padding: 0 12px 12px; border: 1px solid var(--bs-border-color); border-radius: 8px; }
+.export-period legend { padding: 0 4px; }
+/* --------- конец нового кода chat */
 /* новый код chat: кнопка изменения как в заданиях */
 .task-action{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;border:0;border-radius:5px;background:transparent;color:#000;}
 .task-action:hover{background:var(--bs-secondary-bg);color:var(--bs-primary);}

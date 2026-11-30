@@ -1,12 +1,38 @@
 <!-- --------- новый код chat: единая Bootstrap-оболочка окон книги и склада -->
-<template><Teleport to="body"><div ref="element" class="modal work-order-dialog" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="titleID"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable"><div class="modal-content rounded-3"><div class="modal-header"><h2 :id="titleID" class="modal-title fs-6">{{ title }}</h2><button type="button" class="btn-close" :disabled="busy" aria-label="Закрыть" @click="$emit('close')"></button></div><div class="modal-body"><slot /></div></div></div></div></Teleport></template>
+<template>
+    <Teleport to="body">
+        <div ref="element" class="modal work-order-dialog" :class="{ 'compact-dialog': compact }" tabindex="-1" role="dialog" aria-modal="true" :aria-labelledby="titleID">
+            <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" :class="{ 'modal-lg': !compact }">
+                <div class="modal-content rounded-3">
+                    <div class="modal-header">
+                        <div>
+                            <h2 :id="titleID" class="modal-title fs-6"><i v-if="icon" :class="['bi',icon,'text-primary','me-2']" aria-hidden="true"></i>{{ title }}</h2>
+                            <div v-if="subtitle" class="small text-secondary mt-1">{{ subtitle }}</div>
+                        </div>
+                        <button type="button" class="btn-close" :disabled="busy" aria-label="Закрыть" @click="$emit('close')"></button>
+                    </div>
+                    <div class="modal-body"><slot /></div>
+                    <div v-if="$slots.footer" class="modal-footer bg-body-tertiary"><slot name="footer" /></div>
+                </div>
+            </div>
+        </div>
+    </Teleport>
+</template>
 <script setup>
 import { ref, useId, onMounted, onBeforeUnmount } from 'vue';
 import { Modal } from 'bootstrap/dist/js/bootstrap.bundle.min.js';
-defineProps({ title: String, busy: Boolean }); defineEmits(['close']);
+defineProps({ title: String, busy: Boolean, compact: Boolean, icon: String, subtitle: String }); defineEmits(['close']); // новый код chat: компактный вид для выгрузки
 const element = ref(null), titleID = useId(); let modal;
 onMounted(() => { modal = new Modal(element.value, { backdrop: 'static', keyboard: false }); modal.show(); });
 onBeforeUnmount(() => { modal?.hide(); modal?.dispose(); });
 </script>
+<style scoped>
+/* новый код chat: оформление компактной формы по образцу окон договора */
+.compact-dialog .modal-dialog { --bs-modal-width: 560px; }
+.compact-dialog .modal-content { border-color: var(--bs-border-color); box-shadow: 0 16px 50px #18243429; }
+.compact-dialog .modal-title { font-weight: 600; }
+.compact-dialog .modal-header, .compact-dialog .modal-body { padding: 16px 20px; }
+.compact-dialog .modal-footer { padding: 8px 16px; }
+</style>
 <style scoped>.work-order-dialog { font-size:13px; } :deep(.form-control), :deep(.form-select), :deep(.btn) { font-size:13px; } :deep(label) { font-weight:500; } :deep(.table) { font-size:13px; }</style>
 <!-- --------- конец нового кода chat -->
