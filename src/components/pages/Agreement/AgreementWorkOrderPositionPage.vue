@@ -27,8 +27,10 @@
                         <button v-for="position in group.positions" :key="position.ID" type="button" class="btn btn-sm" :class="positionID===position.ID?'btn-primary':'btn-outline-success'" :aria-pressed="positionID===position.ID" :title="position.name" @click="positionID=position.ID">{{ position.number }}</button>
                     </div>
                 </div>
-                <!-- новый код chat: самостоятельная группа для работ без блока и позиции -->
-                <button v-if="usedPositions.has('unassigned')" type="button" class="btn btn-sm" :class="positionID==='unassigned'?'btn-primary':'btn-outline-success'" :aria-pressed="positionID==='unassigned'" @click="positionID='unassigned'">Без блока</button>
+                <!-- новый код chat: отдельная кнопка цеха для работ без блока и позиции -->
+                <div v-if="workshopPositions.length" class="d-flex flex-wrap gap-1" role="group" aria-label="Работы без блока по цехам">
+                    <button v-for="shop in workshopPositions" :key="shop.ID" type="button" class="btn btn-sm" :class="positionID===shop.ID?'btn-primary':'btn-outline-success'" :aria-pressed="positionID===shop.ID" @click="positionID=shop.ID">{{ shop.name }}</button>
+                </div>
             </nav>
             <p v-if="!positionID" class="border rounded-3 bg-white p-3">За выбранный период работ нет.</p>
             <template v-else>
@@ -135,7 +137,7 @@ const taskSaved=(row,data)=>{
     Object.assign(row.task,data.task);row.shift.version=data.version;
     editingRow.value=null;
     // После смены позиции окно закрывается, чтобы не показывать данные другого раздела.
-    if(taskSelection(row.task)!==positionID.value){selectedGroup.value=null;return;}
+    if(taskSelection(row.task,row.shift)!==positionID.value){selectedGroup.value=null;return;} // новый код chat
     selectedGroup.value=groupedRows.value.find(group=>group.rows.some(item=>item.task.ID===data.task.ID))||null;
 };
 const toggleAccounted=async(row,event)=>{
@@ -219,17 +221,24 @@ const positionGroups=computed(()=>refs.value.blocks.map(block=>({
     positions:[...refs.value.positions.filter(position=>position.block_id===block.ID).sort((a,b)=>a.number.localeCompare(b.number,'ru',{numeric:true})),{ID:`block:${block.ID}`,number:'Нет',name:`Без позиции · ${block.name}`,block_id:block.ID}]
         .filter(position=>usedPositions.value.has(position.ID)) // новый код chat: только позиции с работами за период
 })).filter(group=>group.positions.length).sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true})||a.shop.localeCompare(b.shop,'ru',{numeric:true})||a.id-b.id));
-const positions=computed(()=>{
-    const available=positionGroups.value.flatMap(group=>group.positions);
-    if(usedPositions.value.has('unassigned'))available.push({ID:'unassigned',number:'',name:'Без блока и позиции'});
-    return available;
+// новый код chat: учитываем цех смены, даже если у работы нет ни блока, ни позиции.
+const workshopPositions=computed(()=>{
+    const shops=new Map(refs.value.workshops.map(shop=>[`shop:${shop.ID}`,shop.name]));
+    const options=[];
+    for(const key of usedPositions.value){
+        if(typeof key!=='string' || !key.startsWith('shop:'))continue;
+        const id=Number(key.slice(5));
+        options.push({ID:key,name:shops.get(key)||(id?`Цех ${id}`:'Цех не указан')});
+    }
+    return options.sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true}));
 });
+const positions=computed(()=>[...positionGroups.value.flatMap(group=>group.positions),...workshopPositions.value]);
 // --------- конец нового кода chat
 const selectedPosition=computed(()=>positions.value.find(position=>position.ID===positionID.value));
 // --------- новый код chat: классификация без смешивания блоков и обычных позиций
-const taskSelection=task=>task.position_id|| (task.block_id?`block:${task.block_id}`:'unassigned');
+const taskSelection=(task,shift)=>task.position_id || (task.block_id?`block:${task.block_id}`:`shop:${shift.workshop_id||0}`);
 const selectionTitle=computed(()=>{
-    if(positionID.value==='unassigned')return 'Без блока и позиции';
+    if(String(positionID.value).startsWith('shop:'))return selectedPosition.value?.name||''; // новый код chat
     if(String(positionID.value).startsWith('block:')){
         const group=positionGroups.value.find(group=>`block:${group.id}`===positionID.value);
         return `Без позиции · ${group?.name||'Блок'} · ${group?.shop||'Цех'}`;
@@ -249,7 +258,7 @@ const periodShifts=computed(()=>{
     const days=new Set((book.value?.days||[]).filter(d=>d.date>=start && d.date<=end).map(d=>d.ID));
     return (book.value?.shifts||[]).filter(s=>days.has(s.day_id));
 });
-const usedPositions=computed(()=>new Set(periodShifts.value.flatMap(shift=>(shift.tasks||[]).map(taskSelection))));
+const usedPositions=computed(()=>new Set(periodShifts.value.flatMap(shift=>(shift.tasks||[]).map(task=>taskSelection(task,shift))))); // новый код chat
 // --------- новый код chat: последняя позиция сохраняется отдельно для договора и книги
 const positionStorageKey=()=>`work-order-position:${route.params.id}:${route.params.bookId}`;
 watch([positions,positionID],()=>{
@@ -267,7 +276,7 @@ const materialUnit=id=>unitName(materials.value.find(material=>material.ID===id)
 const dateLabel=date=>date?date.split('-').reverse().join('.'):'—';
 const rows=computed(()=>{
     const days=new Map((book.value?.days||[]).map(day=>[day.ID,day.date]));
-    return periodShifts.value.flatMap(shift=>(shift.tasks||[]).filter(task=>positionID.value&&taskSelection(task)===positionID.value).map(task=>({task,shift,date:days.get(shift.day_id)||''}))).sort((a,b)=>a.date.localeCompare(b.date)||a.shift.number-b.shift.number||a.task.ID-b.task.ID);
+    return periodShifts.value.flatMap(shift=>(shift.tasks||[]).filter(task=>positionID.value&&taskSelection(task,shift)===positionID.value).map(task=>({task,shift,date:days.get(shift.day_id)||''}))).sort((a,b)=>a.date.localeCompare(b.date)||a.shift.number-b.shift.number||a.task.ID-b.task.ID); // новый код chat
 });
 // --------- новый код chat: суммы в целых сотых/тысячных, без сложения разных единиц
 const hoursMissing=task=>task.hours_not_specified||task.hours_hundredths==null;
@@ -305,7 +314,12 @@ const load=async()=>{
         book.value=detail.data;refs.value=references.data;materials.value=stock.data;
         // новый код chat: восстанавливаем позицию после загрузки актуальных справочников
         let savedPosition=0;
-        try{const saved=localStorage.getItem(positionStorageKey());savedPosition=positions.value.find(position=>String(position.ID)===saved)?.ID||0;}catch{/* Используем первую позицию. */} // новый код chat: сохраняем также «Нет» и «Без блока»
+        try{
+            const saved=localStorage.getItem(positionStorageKey());
+            // новый код chat: прежняя общая вкладка открывает первый доступный цех.
+            const option=saved==='unassigned'?workshopPositions.value[0]:positions.value.find(position=>String(position.ID)===saved);
+            savedPosition=option?.ID||0;
+        }catch{/* Используем первую позицию. */}
         positionID.value=positions.value.some(position=>position.ID===savedPosition)?savedPosition:positions.value[0]?.ID||0;
     }catch(e){if(current===version)error.value=workError(e);}finally{if(current===version)loading.value=false;}
 };
