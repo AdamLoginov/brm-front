@@ -12,7 +12,14 @@
         <div v-if="error" class="alert alert-danger" role="alert">{{ error }} <button class="btn btn-link btn-sm" @click="load">Повторить</button></div>
         <div v-if="loading" class="p-3 text-secondary">Загрузка…</div>
         <template v-else-if="book">
-            <!-- новый код chat: позиции сгруппированы по блокам без фильтров -->
+            <!-- новый код chat: период просмотра внутри месяца книги -->
+            <div class="d-flex align-items-center flex-wrap gap-2 my-3 small">
+                <strong>Период работ</strong>
+                <label class="d-flex align-items-center gap-1">С <input v-model="dateFrom" type="date" class="form-control form-control-sm" :min="monthStart" :max="dateTo || monthEnd"></label>
+                <label class="d-flex align-items-center gap-1">По <input v-model="dateTo" type="date" class="form-control form-control-sm" :min="dateFrom || monthStart" :max="monthEnd"></label>
+                <button class="btn btn-outline-secondary btn-sm" :disabled="!dateFrom && !dateTo" @click="resetDates">Весь месяц</button>
+                <span v-if="invalidDates" class="text-danger" role="alert">Укажите даты в пределах месяца книги: начало должно быть не позже окончания.</span>
+            </div>
             <nav class="position-pagination my-3" aria-label="Позиции книги по блокам"> <!-- новый код chat: компактные кнопки позиций -->
                 <div v-for="group in positionGroups" :key="group.id" class="mb-2">
                     <div class="fw-semibold mb-1">{{ group.name }} <span class="text-secondary fw-normal">· {{ group.shop }}</span></div>
@@ -39,7 +46,7 @@
                             <td class="text-end" :class="{'text-danger':group.missingQuantity}" :title="group.missingQuantity?'Есть незаполненные объёмы, приняты за 0':''">{{ quantityDisplay(group.quantity,3) }}</td><td>{{ unitName(group.unitID) }}</td>
                             <td class="text-end" :class="{'text-danger':group.missingHours}" :title="group.missingHours?'Есть незаполненные часы, приняты за 0':''">{{ quantityDisplay(group.hours,2) }}</td>
                             <td class="materials-cell"><div v-for="item in group.materials" :key="item.id">{{ materialName(item.id) }} — <strong>{{ quantityDisplay(item.quantity) }} {{ materialUnit(item.id) }}</strong></div><span v-if="!group.materials.length">—</span></td>
-                        </tr><tr v-if="!rows.length"><td colspan="7" class="text-center text-secondary py-4">В этой книге нет работ по выбранной позиции.</td></tr></tbody>
+                        </tr><tr v-if="!rows.length"><td colspan="7" class="text-center text-secondary py-4">За выбранный период нет работ по этой позиции.</td></tr></tbody>
                     </table></div>
                 </div>
                 <section class="border rounded-3 overflow-hidden bg-white">
@@ -156,7 +163,18 @@ const selectionTitle=computed(()=>{
 });
 // --------- конец нового кода chat
 // новый код chat: отмечаем позиции с работами и открываем первую доступную позицию
-const usedPositions=computed(()=>new Set((book.value?.shifts||[]).flatMap(shift=>(shift.tasks||[]).map(taskSelection)))); // новый код chat
+const dateFrom=ref(''), dateTo=ref('');
+const resetDates=()=>{ dateFrom.value=''; dateTo.value=''; };
+const monthStart=computed(()=>book.value ? `${book.value.year}-${String(book.value.month).padStart(2,'0')}-01` : '');
+const monthEnd=computed(()=>book.value ? monthStart.value.slice(0,8)+new Date(book.value.year,book.value.month,0).getDate() : '');
+const invalidDates=computed(()=>[dateFrom.value,dateTo.value].some(d=>d && (d<monthStart.value || d>monthEnd.value)) || !!(dateFrom.value && dateTo.value && dateFrom.value>dateTo.value));
+const periodShifts=computed(()=>{
+    if(invalidDates.value)return [];
+    const start=dateFrom.value || monthStart.value, end=dateTo.value || monthEnd.value;
+    const days=new Set((book.value?.days||[]).filter(d=>d.date>=start && d.date<=end).map(d=>d.ID));
+    return (book.value?.shifts||[]).filter(s=>days.has(s.day_id));
+});
+const usedPositions=computed(()=>new Set(periodShifts.value.flatMap(shift=>(shift.tasks||[]).map(taskSelection))));
 // --------- новый код chat: последняя позиция сохраняется отдельно для договора и книги
 const positionStorageKey=()=>`work-order-position:${route.params.id}:${route.params.bookId}`;
 watch([positions,positionID],()=>{
@@ -174,7 +192,7 @@ const materialUnit=id=>unitName(materials.value.find(material=>material.ID===id)
 const dateLabel=date=>date?date.split('-').reverse().join('.'):'—';
 const rows=computed(()=>{
     const days=new Map((book.value?.days||[]).map(day=>[day.ID,day.date]));
-    return (book.value?.shifts||[]).flatMap(shift=>(shift.tasks||[]).filter(task=>positionID.value&&taskSelection(task)===positionID.value).map(task=>({task,shift,date:days.get(shift.day_id)||''}))).sort((a,b)=>a.date.localeCompare(b.date)||a.shift.number-b.shift.number||a.task.ID-b.task.ID); // новый код chat
+    return periodShifts.value.flatMap(shift=>(shift.tasks||[]).filter(task=>positionID.value&&taskSelection(task)===positionID.value).map(task=>({task,shift,date:days.get(shift.day_id)||''}))).sort((a,b)=>a.date.localeCompare(b.date)||a.shift.number-b.shift.number||a.task.ID-b.task.ID);
 });
 // --------- новый код chat: суммы в целых сотых/тысячных, без сложения разных единиц
 const hoursMissing=task=>task.hours_not_specified||task.hours_hundredths==null;
@@ -199,10 +217,11 @@ const groupedRows=computed(()=>{
 });
 const totalHours=computed(()=>groupedRows.value.filter(group=>!group.accounted).reduce((sum,group)=>sum+group.hours,0)); // новый код chat
 const materialTotals=computed(()=>sumMaterials(rows.value.filter(row=>!row.task.accounted))); // новый код chat: списания склада остаются неизменными
-watch([positionID,book],()=>{selectedGroup.value=null;});
+watch([positionID,book,dateFrom,dateTo],()=>{selectedGroup.value=null;});
 // --------- конец нового кода chat
 const load=async()=>{
     const current=++version,id=route.params.id,bookId=route.params.bookId;
+    resetDates(); // новый код chat: новая книга открывается за весь месяц
     loading.value=true;error.value='';book.value=null;positionID.value=0; // новый код chat
     try{
         const [detail,references,stock]=await Promise.all([api.get(`/agreements/${id}/work-orders/books/${bookId}`),api.get(`/agreements/${id}/work-references`),api.get(`/agreements/${id}/warehouse`)]);

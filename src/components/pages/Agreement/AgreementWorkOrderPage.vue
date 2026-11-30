@@ -5,6 +5,12 @@
     <div class="border rounded-3 p-3 bg-white"><label class="form-label">Месячная книга</label><select v-model="bookID" :disabled="loading||!!editor" class="form-select form-select-sm" style="max-width:300px" @change="loadBook"><option :value="0" disabled>Выберите месяц</option><option v-for="b in books" :key="b.ID" :value="b.ID">{{ bookLabel(b) }}</option></select><div v-if="!books.length&&!loading" class="text-secondary mt-2">Создайте книгу для нужного месяца.</div></div>
     <div v-if="loading" class="p-3 text-secondary">Загрузка…</div>
     <template v-else-if="book">
+        <!-- новый код chat: итог по всем сменам выбранной книги -->
+        <div class="d-flex align-items-center gap-2 border rounded-3 bg-body-tertiary px-3 py-2 mt-2">
+            <i class="bi bi-clock text-primary" aria-hidden="true"></i>
+            <span>Отработано за месяц</span>
+            <strong>{{ quantityDisplay(monthWorkedHours,2) }} чел.-ч</strong>
+        </div>
         <!-- новый код chat: поиск по работам всей месячной книги -->
         <div class="mt-3"><label for="work-book-search" class="form-label">Поиск работы по всей книге</label><input id="work-book-search" v-model="workSearch" :disabled="!!editor" type="search" class="form-control form-control-sm" placeholder="Наименование работы"></div>
         <div v-if="workSearch.trim()" class="border rounded-3 mt-2 overflow-auto" style="max-height:320px">
@@ -103,6 +109,9 @@ watch(bookID,()=>{workSearch.value='';});
 // --------- конец нового кода chat
 const selectedDay=computed(()=>book.value?.days.find(d=>d.ID===dayID.value));const dayShifts=computed(()=>book.value?.shifts.filter(s=>s.day_id===dayID.value)||[]);
 const hasEntries=id=>book.value?.shifts.some(s=>s.day_id===id);const shopName=id=>refs.value.workshops.find(s=>s.ID===id)?.name||'Цех';const sumHours=(rows,key)=>rows.reduce((s,r)=>s+r[key],0);
+const monthWorkedHours = computed(() => (book.value?.shifts || []).reduce(
+    (total, shift) => total + sumHours(shift.employees || [], 'hours_hundredths'), 0
+)); // новый код chat: суммируем часы сотрудников в сотых до форматирования
 // --------- новый код chat: названия справочников для подробного просмотра смены
 // новый код chat: компактное имя, полное ФИО доступно при наведении.
 const compactEmployeeName=name=>{const parts=(name||'').trim().split(/\s+/);return [parts[0],...parts.slice(1).map(part=>part[0]+'.')].join(' ');};

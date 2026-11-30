@@ -6,7 +6,9 @@
             <div class="d-flex align-items-center gap-2"><span class="board-icon"><i class="bi bi-list-task" aria-hidden="true"></i></span><h1>Задачи</h1></div>
             <!-- новый код chat: фильтр рядом с заголовком задач -->
             <div class="task-filters" role="group" aria-label="Показать задачи">
-                <button v-for="item in taskFilters" :key="item.value" type="button" :aria-pressed="taskFilter === item.value" :class="{ active: taskFilter === item.value }" @click="taskFilter = item.value">{{ item.label }}</button>
+                <button v-for="item in taskFilters" :key="item.value" type="button" :aria-pressed="taskFilter === item.value" :class="{ active: taskFilter === item.value }" @click="taskFilter = item.value">
+                    {{ item.label }} <span v-if="tasks" class="task-filter-count" title="Невыполненные задачи">{{ openTaskCounts[item.value] }}</span>
+                </button>
             </div>
             <button class="btn btn-outline-primary btn-sm" type="button" aria-label="Новая задача" title="Новая задача" data-bs-toggle="modal" data-bs-target="#change" :disabled="taskBusy" @click="openNewTask"><i class="bi bi-plus-lg" aria-hidden="true"></i></button>
         </header>
@@ -251,15 +253,22 @@ const taskDeadlineRank = task => {
 // --------- конец нового кода chat
 // новый код chat: независимые фильтры участников и сроков
 
-const visibleTasks = computed(() => {
+// новый код chat: счётчики и список используют одни и те же группы задач
+const tasksByFilter = computed(() => {
     const userID = Number(localStorage.getItem('user-id'));
-    return (tasks.value || []).filter(task => {
-        if (taskFilter.value === 'all') return true;
-        if (!userID) return false;
-        if (taskFilter.value === 'created') return Number(task.from_user_id) === userID;
-        return taskAssignees(task).some(user => Number(user.ID) === userID);
-    }).sort((a,b) => taskDeadlineRank(a) - taskDeadlineRank(b) || Number(a.priority) - Number(b.priority)); // новый код chat: срочность, затем приоритет
+    const all = tasks.value || [];
+    return {
+        all,
+        created: all.filter(task => userID && Number(task.from_user_id) === userID),
+        assigned: all.filter(task => userID && taskAssignees(task).some(user => Number(user.ID) === userID))
+    };
 });
+// новый код chat: в счётчике учитываются только незавершённые задачи группы
+const openTaskCounts = computed(() => Object.fromEntries(taskFilters.map(({ value }) =>
+    [value, tasksByFilter.value[value].filter(task => !task.status).length]
+)));
+const visibleTasks = computed(() => [...tasksByFilter.value[taskFilter.value]].sort((a,b) =>
+    taskDeadlineRank(a) - taskDeadlineRank(b) || Number(a.priority) - Number(b.priority)));
 // --------- конец нового кода chat
 
 // новый код chat: общие названия групп и значки фильтров задач
@@ -394,6 +403,8 @@ onMounted(getUsersHandler);
 /* --------- новый код chat: компактный переключатель списка задач */
 .task-filters { display: flex; gap: 4px; margin-right: auto; padding: 3px; min-width: 0; overflow-x: auto; white-space: nowrap; background: #f3f5f8; border-radius: 8px; }
 .task-filters button { border: 1px solid transparent; border-radius: 6px; background: transparent; color: #000; font-size: 12px; padding: 5px 10px; }
+.task-filter-count { display:inline-grid; place-items:center; min-width:1.7em; aspect-ratio:1; padding-inline:3px; border-radius:50%; background:#e1e6ed; color:#263445; font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; }
+.task-filters button.active .task-filter-count { background:var(--bs-primary); color:white; }
 .task-filters button.active { background: #fff; border-color: #dfe5ee; box-shadow: 0 1px 3px #2634450a; }
 .task-filters button:hover { background: #fff; }
 .task-filters button:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 1px; }
