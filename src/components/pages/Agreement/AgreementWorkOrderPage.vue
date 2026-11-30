@@ -2,7 +2,7 @@
 <template><div class="work-order-page">
     <header class="d-flex flex-wrap gap-2 align-items-center mb-3"><h2 class="fs-5 me-auto mb-0">Книга наряд-заданий</h2><button class="btn btn-outline-secondary btn-sm" :disabled="!!editor" @click="referencesOpen=true">Цеха, блоки, позиции, единицы</button><button class="btn btn-primary btn-sm" :disabled="!!editor" @click="createOpen=true">Создать книгу</button></header>
     <div v-if="error" class="alert alert-danger" role="alert">{{ error }} <button class="btn btn-link btn-sm" @click="load">Повторить загрузку</button></div><div v-if="notice" class="alert alert-warning">{{ notice }}</div>
-    <div class="border rounded-3 p-3 bg-white"><label class="form-label">Месячная книга</label><select v-model="bookID" :disabled="loading||!!editor" class="form-select form-select-sm" style="max-width:300px" @change="loadBook"><option :value="0" disabled>Выберите месяц</option><option v-for="b in books" :key="b.ID" :value="b.ID">{{ bookLabel(b) }}</option></select><div v-if="!books.length&&!loading" class="text-secondary mt-2">Создайте книгу для нужного месяца.</div></div>
+    <div class="border rounded-3 p-3 bg-white"><label class="form-label">Месячная книга</label><select v-model="bookID" :disabled="loading||!!editor" class="form-select form-select-sm" style="max-width:300px" @change="openSelectedBook"><option :value="0" disabled>Выберите месяц</option><option v-for="b in books" :key="b.ID" :value="b.ID">{{ bookLabel(b) }}</option></select><div v-if="!books.length&&!loading" class="text-secondary mt-2">Создайте книгу для нужного месяца.</div></div>
     <div v-if="loading" class="p-3 text-secondary">Загрузка…</div>
     <template v-else-if="book">
         <!-- новый код chat: итог по всем сменам выбранной книги -->
@@ -17,9 +17,6 @@
         </div>
         <!-- --------- новый код chat: шаблон, выгрузка и импорт выбранного месяца -->
         <div class="d-flex flex-wrap gap-2 mt-3">
-            <!-- новый код chat: просмотр работ по позициям выбранной книги -->
-            <RouterLink v-if="!editor" class="btn btn-outline-secondary btn-sm" :to="{name:'agreement-work-order-positions',params:{id:agreementID,bookId:book.ID}}">Работы по позициям</RouterLink>
-            <RouterLink v-if="!editor" class="btn btn-outline-secondary btn-sm" :to="{name:'agreement-work-order-timesheet',params:{id:agreementID,bookId:book.ID}}"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Табель по книге</RouterLink> <!-- новый код chat -->
             <button class="btn btn-outline-primary btn-sm" :disabled="!!editor" @click="importOpen=true">Загрузить из Excel</button>
         </div>
         <!-- --------- конец нового кода chat -->
@@ -94,7 +91,10 @@ import WorkOrderImportModal from './WorkOrderImportModal.vue';
 const importOpen=ref(false); // новый код chat: только загрузка журнала
 const importSaved=async warning=>{importOpen.value=false;notice.value=warning||'Данные из Excel сохранены.';await loadBook();};
 // --------- конец нового кода chat
-import {ref,computed,watch,onBeforeUnmount} from 'vue';import {useRoute,onBeforeRouteLeave,onBeforeRouteUpdate} from 'vue-router';import api from '../../../api';import WorkOrderBookModal from './WorkOrderBookModal.vue';import WorkOrderReferenceModal from './WorkOrderReferenceModal.vue';import WorkOrderShiftComponent from './WorkOrderShiftComponent.vue';import {emptyWorkReferences,quantityDisplay,workError,workQuantity} from './workOrderHelpers'; // новый код chat: объёмы до тысячных
+import {ref,computed,inject,watch,onBeforeUnmount} from 'vue';import {useRoute,useRouter,onBeforeRouteLeave,onBeforeRouteUpdate} from 'vue-router';import api from '../../../api';import WorkOrderBookModal from './WorkOrderBookModal.vue';import WorkOrderReferenceModal from './WorkOrderReferenceModal.vue';import WorkOrderShiftComponent from './WorkOrderShiftComponent.vue';import {emptyWorkReferences,quantityDisplay,workError,workQuantity} from './workOrderHelpers'; // новый код chat: объёмы до тысячных
+import { selectedWorkOrderBookKey } from './agreementNavigation'; // новый код chat
+import { rememberSalaryMonth, restoreSalaryMonth } from '../../../utils/salaryMonthStorage'; // новый код chat: месяц книги по договору
+const router = useRouter(); // новый код chat
 const route=useRoute(),agreementID=computed(()=>String(route.params.id));const refs=ref(emptyWorkReferences()),books=ref([]),materials=ref([]),book=ref(null),bookID=ref(0),dayID=ref(0),editor=ref(null),error=ref(''),notice=ref(''),loading=ref(false),deleting=ref(false),createOpen=ref(false),referencesOpen=ref(false);let version=0;
 const bookLabel=b=>new Date(b.year,b.month-1,1).toLocaleDateString('ru-RU',{month:'long',year:'numeric'});
 // --------- новый код chat: поиск не ограничивается открытым днём
@@ -105,7 +105,13 @@ const searchResults=computed(()=>{
     const dates=new Map((book.value?.days||[]).map(day=>[day.ID,day.date]));
     return (book.value?.shifts||[]).flatMap(shift=>(shift.tasks||[]).filter(task=>task.name.toLocaleLowerCase('ru-RU').includes(query)).map(task=>({task,shift,date:dates.get(shift.day_id)||''})));
 });
-watch(bookID,()=>{workSearch.value='';});
+// --------- новый код chat: передаём выбранный месяц ссылкам в верхней панели
+const selectedBookId = inject(selectedWorkOrderBookKey);
+watch(bookID, id => {
+    workSearch.value = '';
+    selectedBookId.value = id || null;
+});
+// --------- конец нового кода chat
 // --------- конец нового кода chat
 const selectedDay=computed(()=>book.value?.days.find(d=>d.ID===dayID.value));
 const hasEntries=id=>book.value?.shifts.some(s=>s.day_id===id);const shopName=id=>refs.value.workshops.find(s=>s.ID===id)?.name||'Цех';
@@ -138,9 +144,65 @@ const materialName = id => materials.value.find(material => material.ID === id)?
 const materialUnitName = id => unitName(materials.value.find(material => material.ID === id)?.unit_id);
 // --------- конец нового кода chat
 const loadReferences=async()=>{const id=agreementID.value;try{const res=await api.get(`/agreements/${id}/work-references`);if(id===agreementID.value)refs.value=res.data;}catch(e){error.value=workError(e);}};
-const loadBook=async()=>{if(!bookID.value)return;const v=++version,id=agreementID.value;loading.value=true;error.value='';try{const [detail,stock]=await Promise.all([api.get(`/agreements/${id}/work-orders/books/${bookID.value}`),api.get(`/agreements/${id}/warehouse`)]);if(v!==version)return;book.value=detail.data;materials.value=stock.data;if(!book.value.days.some(d=>d.ID===dayID.value))dayID.value=book.value.days.find(d=>d.date===route.query.date)?.ID||book.value.days[0]?.ID||0;}catch(e){if(v===version){book.value=null;error.value=workError(e);}}finally{if(v===version)loading.value=false;}};
-const load=async()=>{if(editor.value&&!confirm('Обновить книгу и закрыть несохранённую форму?'))return;editor.value=null;const v=++version,id=agreementID.value;loading.value=true;error.value='';try{const [r,b]=await Promise.all([api.get(`/agreements/${id}/work-references`),api.get(`/agreements/${id}/work-orders`)]);if(v!==version)return;refs.value=r.data;books.value=b.data;const requested=Number(route.query.book)||bookID.value;bookID.value=books.value.some(b=>b.ID===requested)?requested:books.value[0]?.ID||0;await loadBook();}catch(e){if(v===version)error.value=workError(e);}finally{if(v===version)loading.value=false;}};
-const created=async b=>{createOpen.value=false;books.value.unshift(b);bookID.value=b.ID;dayID.value=0;await loadBook();};
+// --------- новый код chat: восстанавливаем доступную книгу и запоминаем только успешно открытую
+const loadBook = async () => {
+    if (!bookID.value) return;
+    const v = ++version, id = agreementID.value, month = bookID.value;
+    loading.value = true;
+    error.value = '';
+    try {
+        const [detail, stock] = await Promise.all([
+            api.get(`/agreements/${id}/work-orders/books/${month}`),
+            api.get(`/agreements/${id}/warehouse`)
+        ]);
+        if (v !== version) return;
+        book.value = detail.data;
+        materials.value = stock.data;
+        if (!book.value.days.some(day => day.ID === dayID.value)) {
+            dayID.value = book.value.days.find(day => day.date === route.query.date)?.ID || book.value.days[0]?.ID || 0;
+        }
+        rememberSalaryMonth(id, 'work-orders', month);
+    } catch (e) {
+        if (v === version) { book.value = null; error.value = workError(e); }
+    } finally {
+        if (v === version) loading.value = false;
+    }
+};
+const load = async () => {
+    if (editor.value && !confirm('Обновить книгу и закрыть несохранённую форму?')) return;
+    editor.value = null;
+    const v = ++version, id = agreementID.value;
+    loading.value = true;
+    error.value = '';
+    try {
+        const [r, b] = await Promise.all([api.get(`/agreements/${id}/work-references`), api.get(`/agreements/${id}/work-orders`)]);
+        if (v !== version) return;
+        refs.value = r.data;
+        books.value = b.data;
+        const requested = Number(route.query.book) || bookID.value;
+        bookID.value = books.value.find(item => item.ID === requested)?.ID ?? restoreSalaryMonth(id, 'work-orders', books.value) ?? 0;
+        await loadBook();
+    } catch (e) {
+        if (v === version) error.value = workError(e);
+    } finally {
+        if (v === version) loading.value = false;
+    }
+};
+
+async function openSelectedBook() {
+    dayID.value = 0;
+    const nextBook = String(bookID.value);
+    if (route.query.date !== undefined || (route.query.book !== undefined && route.query.book !== nextBook)) {
+        const query = {...route.query, book: nextBook};
+        delete query.date;
+        // При переходе по ссылке на месяц загрузку запускает наблюдатель маршрута.
+        await router.replace({path: route.path, query, hash: route.hash});
+        return;
+    }
+    await loadBook();
+}
+const created=async b=>{createOpen.value=false;books.value.unshift(b);bookID.value=b.ID;await openSelectedBook();};
+// --------- конец нового кода chat
 const saved=async warning=>{editor.value=null;notice.value=warning||'';await loadBook();};
 const removeShift=async shift=>{if(!confirm('Удалить запись смены, сотрудников и работы? Материалы вернутся на склад.'))return;deleting.value=true;try{await api.delete(`/agreements/${agreementID.value}/work-orders/shifts/${shift.ID}`,{params:{version:shift.version}});await loadBook();}catch(e){error.value=workError(e);}finally{deleting.value=false;}};
 const canLeave=()=>!editor.value||confirm('Покинуть книгу без сохранения открытой формы?');onBeforeRouteLeave(canLeave);onBeforeRouteUpdate(canLeave);

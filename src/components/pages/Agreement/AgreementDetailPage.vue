@@ -90,6 +90,7 @@
     import api from '../../../api';
     import { useRoute, useRouter } from 'vue-router';
     import { formatDate, formatDateStr } from '../../../utils/date';
+    import { navigationGroups } from './agreementNavigation'; // новый код chat: общие разделы навигации
 
     const route = useRoute();
     const router = useRouter();
@@ -99,28 +100,6 @@
     const loading = ref(false);
     const deleting = ref(false);
     const errorMessage = ref('');
-    const navigation = [
-        {label: 'Книга наряд-заданий', route: 'agreement-work-orders', icon: 'bi-journal-text'}, // новый код chat
-        {label: 'Склад', route: 'agreement-warehouse', icon: 'bi-box-seam'}, // новый код chat
-        {label: 'Контакты', route: 'agreement-contacts', icon: 'bi-person-lines-fill'}, // новый код chat
-        {label: 'Табель', route: 'agreement-timesheet-detail', icon: 'bi-calendar3'},
-        {label: 'Суточные', route: 'agreement-daily-allowance', icon: 'bi-calendar-check'},
-        {label: 'Начисления', route: 'agreement-salary-accruals', icon: 'bi-calculator'},
-        {label: 'Авансы', route: 'agreement-salary-advances', icon: 'bi-wallet2'},
-        {label: 'Алименты', route: 'agreement-salary-alimony', icon: 'bi-person-heart'}, // новый код chat: переход к алиментам из договора
-        {label: 'Премии', route: 'agreement-salary-bonuses', icon: 'bi-award'},
-        {label: 'Штрафы', route: 'agreement-salary-penalties', icon: 'bi-exclamation-circle'},
-        {label: 'Долги', route: 'agreement-salary-debts', icon: 'bi-arrow-left-right'},
-        {label: 'Расходы', route: 'expenses', icon: 'bi-receipt'},
-    ];
-    // --------- новый код chat: работа, контакты и расчёты разделены по назначению
-    const workRoutes = ['agreement-work-orders', 'agreement-warehouse'];
-    const navigationGroups = [
-        {title: 'Работы и склад', items: navigation.filter(item => workRoutes.includes(item.route))},
-        {title: 'Контакты', items: navigation.filter(item => item.route === 'agreement-contacts')},
-        {title: 'Табель и расчёты', items: navigation.filter(item => !workRoutes.includes(item.route) && item.route !== 'agreement-contacts')},
-    ];
-    // --------- конец нового кода chat
     const recent = (items) => [...items].reverse().slice(0, 5);
 
     const GetAgreementHandler = async () => {

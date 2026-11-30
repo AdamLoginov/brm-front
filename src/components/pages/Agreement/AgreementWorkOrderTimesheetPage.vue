@@ -2,9 +2,6 @@
 <template>
     <section>
         <header class="d-flex align-items-center flex-wrap gap-2 mb-3">
-            <RouterLink class="btn btn-outline-secondary btn-sm" :to="{ name: 'agreement-work-orders', params: { id: route.params.id }, query: { book: route.params.bookId } }">
-                <i class="bi bi-arrow-left me-1" aria-hidden="true"></i>К книге
-            </RouterLink>
             <h2 class="fs-5 mb-0">Табель по книге</h2>
             <span v-if="book" class="ms-auto">{{ monthLabel }}</span>
             <button v-if="book" type="button" class="btn btn-outline-success btn-sm" :disabled="exporting" @click="exportExcel">

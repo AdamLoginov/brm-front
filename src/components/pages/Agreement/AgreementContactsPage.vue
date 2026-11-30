@@ -1,8 +1,7 @@
 <!-- --------- новый код chat: отдельные контакты представителей другой стороны договора -->
 <template>
-    <div class="container-fluid py-3 agreement-contacts">
-        <router-link :to="{name: 'agreement', params: {id: agreementID}}" class="contacts-back"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>К договору</router-link>
-        <section class="border rounded-3 bg-white p-3 mt-3">
+    <div class="agreement-contacts pb-3"> <!-- новый код chat: отступы и возврат к договору задаёт общая панель -->
+        <section class="border rounded-3 bg-white p-3">
             <header class="d-flex flex-wrap align-items-center justify-content-between gap-3">
                 <div>
                     <h1 class="contacts-title">Контакты <span class="text-secondary">{{ contacts.length }}</span></h1>
@@ -132,8 +131,6 @@ onBeforeUnmount(() => { requestVersion++; clearTimeout(copyTimer); }); // нов
 .copy-feedback { position: fixed; right: 20px; bottom: 20px; z-index: 1090; padding: 12px 16px; max-width: calc(100vw - 40px); border: 1px solid #dfe5ed; border-radius: 10px; background: #fff; color: #218259; box-shadow: 0 4px 20px #26344518; font-size: 13px; overflow-wrap: anywhere; }
 /* --------- новый код chat: компактная страница в стиле деталей договора */
 .agreement-contacts { font-size: 13px; color: #212529; }
-.contacts-back { color: #52647a; text-decoration: none; }
-.contacts-back:hover { text-decoration: underline; }
 .contacts-title { font-size: 20px; font-weight: 600; margin: 0 0 5px; }
 .contacts-title span { font-size: 14px; margin-left: 6px; }
 .btn { font-size: 13px; }

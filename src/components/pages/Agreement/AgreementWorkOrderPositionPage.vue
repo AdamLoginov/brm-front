@@ -2,8 +2,7 @@
 <template>
     <div class="position-page">
         <header class="d-flex flex-wrap align-items-center gap-2 mb-3">
-            <RouterLink class="btn btn-outline-secondary btn-sm" :to="{name:'agreement-work-orders',params:{id:route.params.id},query:{book:route.params.bookId}}"><i class="bi bi-arrow-left me-1"></i>К книге</RouterLink>
-            <h2 class="fs-5 mb-0">Работы по позициям</h2>
+            <h2 class="fs-5 mb-0">Ведомости объёмов</h2> <!-- новый код chat -->
             <span v-if="book" class="ms-auto">{{ monthLabel }}</span>
             <button v-if="book" type="button" class="btn btn-outline-primary btn-sm" :disabled="statementExporting||loading" @click="exportStatement(true)">Скачать архив ведомостей</button> <!-- новый код chat -->
             <button v-if="book" type="button" class="btn btn-outline-primary btn-sm" :disabled="statementExporting||loading||!canExportStatement" @click="exportStatement">{{ statementExporting?'Выгрузка…':String(positionID).startsWith('block:')?'Выгрузить работы без позиции в шаблон':'Выгрузить выбранную позицию в шаблон' }}</button> <!-- новый код chat -->
