@@ -20,17 +20,17 @@
                 <button class="btn btn-outline-secondary btn-sm" :disabled="!dateFrom && !dateTo" @click="resetDates">Весь месяц</button>
                 <span v-if="invalidDates" class="text-danger" role="alert">Укажите даты в пределах месяца книги: начало должно быть не позже окончания.</span>
             </div>
-            <nav class="position-pagination my-3" aria-label="Позиции книги по блокам"> <!-- новый код chat: компактные кнопки позиций -->
+            <nav v-if="positions.length" class="position-pagination my-3" aria-label="Позиции книги по блокам">
                 <div v-for="group in positionGroups" :key="group.id" class="mb-2">
                     <div class="fw-semibold mb-1">{{ group.name }} <span class="text-secondary fw-normal">· {{ group.shop }}</span></div>
                     <div class="d-flex flex-wrap gap-1">
-                        <button v-for="position in group.positions" :key="position.ID" type="button" class="btn btn-sm" :class="positionID===position.ID?'btn-primary':usedPositions.has(position.ID)?'btn-outline-success':'btn-outline-secondary'" :aria-pressed="positionID===position.ID" :title="position.name" @click="positionID=position.ID">{{ position.number }} <span v-if="usedPositions.has(position.ID)" aria-label="есть работы">•</span></button>
+                        <button v-for="position in group.positions" :key="position.ID" type="button" class="btn btn-sm" :class="positionID===position.ID?'btn-primary':'btn-outline-success'" :aria-pressed="positionID===position.ID" :title="position.name" @click="positionID=position.ID">{{ position.number }}</button>
                     </div>
                 </div>
                 <!-- новый код chat: самостоятельная группа для работ без блока и позиции -->
-                <button type="button" class="btn btn-sm" :class="positionID==='unassigned'?'btn-primary':usedPositions.has('unassigned')?'btn-outline-success':'btn-outline-secondary'" :aria-pressed="positionID==='unassigned'" @click="positionID='unassigned'">Без блока <span v-if="usedPositions.has('unassigned')" aria-label="есть работы">•</span></button>
+                <button v-if="usedPositions.has('unassigned')" type="button" class="btn btn-sm" :class="positionID==='unassigned'?'btn-primary':'btn-outline-success'" :aria-pressed="positionID==='unassigned'" @click="positionID='unassigned'">Без блока</button>
             </nav>
-            <p v-if="!positionID" class="border rounded-3 bg-white p-3">Выберите позицию для просмотра выполненных работ за {{ monthLabel }}.</p>
+            <p v-if="!positionID" class="border rounded-3 bg-white p-3">За выбранный период работ нет.</p>
             <template v-else>
                 <div class="d-flex flex-wrap gap-3 border rounded-3 bg-white p-3 mb-3">
                     <strong>{{ selectionTitle }}</strong> <!-- новый код chat -->
@@ -146,9 +146,14 @@ const monthLabel=computed(()=>book.value?new Date(book.value.year,book.value.mon
 const positionGroups=computed(()=>refs.value.blocks.map(block=>({
     id:block.ID,name:block.name,shop:refs.value.workshops.find(shop=>shop.ID===block.workshop_id)?.name||'Цех',
     // новый код chat: «Нет» принадлежит конкретному блоку, включая блоки без позиций
-    positions:[...refs.value.positions.filter(position=>position.block_id===block.ID).slice().sort((a,b)=>a.number.localeCompare(b.number,'ru',{numeric:true})),{ID:`block:${block.ID}`,number:'Нет',name:`Без позиции · ${block.name}`,block_id:block.ID}]
-})).sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true})||a.shop.localeCompare(b.shop,'ru',{numeric:true})||a.id-b.id));
-const positions=computed(()=>[...positionGroups.value.flatMap(group=>group.positions),{ID:'unassigned',number:'',name:'Без блока и позиции'}]); // новый код chat
+    positions:[...refs.value.positions.filter(position=>position.block_id===block.ID).sort((a,b)=>a.number.localeCompare(b.number,'ru',{numeric:true})),{ID:`block:${block.ID}`,number:'Нет',name:`Без позиции · ${block.name}`,block_id:block.ID}]
+        .filter(position=>usedPositions.value.has(position.ID)) // новый код chat: только позиции с работами за период
+})).filter(group=>group.positions.length).sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true})||a.shop.localeCompare(b.shop,'ru',{numeric:true})||a.id-b.id));
+const positions=computed(()=>{
+    const available=positionGroups.value.flatMap(group=>group.positions);
+    if(usedPositions.value.has('unassigned'))available.push({ID:'unassigned',number:'',name:'Без блока и позиции'});
+    return available;
+});
 // --------- конец нового кода chat
 const selectedPosition=computed(()=>positions.value.find(position=>position.ID===positionID.value));
 // --------- новый код chat: классификация без смешивания блоков и обычных позиций

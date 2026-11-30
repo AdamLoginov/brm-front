@@ -20,6 +20,7 @@
         <div class="d-flex flex-wrap gap-2 mt-3">
             <!-- новый код chat: просмотр работ по позициям выбранной книги -->
             <RouterLink v-if="!editor" class="btn btn-outline-secondary btn-sm" :to="{name:'agreement-work-order-positions',params:{id:agreementID,bookId:book.ID}}">Работы по позициям</RouterLink>
+            <RouterLink v-if="!editor" class="btn btn-outline-secondary btn-sm" :to="{name:'agreement-work-order-timesheet',params:{id:agreementID,bookId:book.ID}}"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Табель по книге</RouterLink> <!-- новый код chat -->
             <button class="btn btn-outline-primary btn-sm" :disabled="!!editor" @click="importOpen=true">Загрузить из Excel</button>
         </div>
         <!-- --------- конец нового кода chat -->
@@ -114,7 +115,7 @@ const monthWorkedHours = computed(() => (book.value?.shifts || []).reduce(
 )); // новый код chat: суммируем часы сотрудников в сотых до форматирования
 // --------- новый код chat: названия справочников для подробного просмотра смены
 // новый код chat: компактное имя, полное ФИО доступно при наведении.
-const compactEmployeeName=name=>{const parts=(name||'').trim().split(/\s+/);return [parts[0],...parts.slice(1).map(part=>part[0]+'.')].join(' ');};
+import { compactEmployeeName } from './workOrderHelpers'; // новый код chat
 const unitName = id => refs.value.units.find(unit => unit.ID === id)?.name || '—';
 const taskBlockName = task => { // новый код chat: поддержка блока без позиции и старых записей
     const position = refs.value.positions.find(row => row.ID === task.position_id);

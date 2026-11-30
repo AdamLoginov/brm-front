@@ -14,4 +14,38 @@ export const scaledQuantity = (text, digits = 2) => {
 };
 export const localDate = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
 export const employeeName = e => [e.surname, e.name, e.middle_name].filter(Boolean).join(' ');
+// новый код chat: единое отображение сохранённого ФИО в книге и её табеле
+export const compactEmployeeName = name => {
+    const [surname, ...names] = (name || '').trim().split(/\s+/);
+    return [surname, ...names.map(part => part[0] + '.')].join(' ');
+};
+// новый код chat: складываем сотые доли часа по сотруднику и дню из смен этой книги
+export function buildWorkOrderTimesheet(book) {
+    const employees = new Map();
+    const dailyTotals = new Map();
+    const groups = new Map();
+    let total = 0;
+    for (const shift of book.shifts || []) {
+        for (const entry of shift.employees || []) {
+            const id = entry.employee_card_id;
+            if (!employees.has(id)) {
+                employees.set(id, { id, name: entry.employee_name, days: new Map(), total: 0 });
+            }
+            const row = employees.get(id);
+            const hours = entry.hours_hundredths;
+            // новый код chat: отдельная отметка для каждого цеха и номера смены
+            const key = shift.workshop_id + ':' + shift.number;
+            if (!groups.has(key)) groups.set(key, { key, workshopID: shift.workshop_id, number: shift.number });
+            if (!row.days.has(shift.day_id)) row.days.set(shift.day_id, { total: 0, shifts: [] });
+            const cell = row.days.get(shift.day_id);
+            cell.total += hours;
+            cell.shifts.push({ key, hours });
+            row.total += hours;
+            dailyTotals.set(shift.day_id, (dailyTotals.get(shift.day_id) || 0) + hours);
+            total += hours;
+        }
+    }
+    const rows = [...employees.values()].sort((a, b) => a.name.localeCompare(b.name, 'ru') || a.id - b.id);
+    return { rows, dailyTotals, total, groups: [...groups.values()].sort((a,b) => a.workshopID-b.workshopID || a.number-b.number) };
+}
 // --------- конец нового кода chat

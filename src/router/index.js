@@ -96,6 +96,7 @@ const routes = [
     children: [
       { path: 'work-orders', name: 'agreement-work-orders', component: () => import('../components/pages/Agreement/AgreementWorkOrderPage.vue') }, // новый код chat
       { path: 'work-orders/books/:bookId/positions', name: 'agreement-work-order-positions', component: () => import('../components/pages/Agreement/AgreementWorkOrderPositionPage.vue') }, // новый код chat: работы по позициям месячной книги
+      { path: 'work-orders/books/:bookId/timesheet', name: 'agreement-work-order-timesheet', component: () => import('../components/pages/Agreement/AgreementWorkOrderTimesheetPage.vue') }, // новый код chat: табель по сменам книги
       { path: 'warehouse', name: 'agreement-warehouse', component: () => import('../components/pages/Agreement/AgreementWarehousePage.vue') }, // новый код chat
       { path: '', redirect: to => ({name: 'agreement-salary-accruals', params: {id: to.params.id}}) },
       { path: 'timesheet', name: 'agreement-timesheet-detail', component: AgreementEmployee }, // новый код chat: табель внутри общей оболочки
