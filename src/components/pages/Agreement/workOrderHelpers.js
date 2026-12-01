@@ -7,6 +7,28 @@ export function allocatedWorkHours(tasks, hoursOf = task => task.hours_not_speci
     return tasks.reduce((total, task) => task.accounted ? total : total + (hoursOf(task) ?? 0), 0);
 }
 // --------- конец нового кода chat
+// --------- новый код chat: месячные итоги в сотых долях часа по цехам и номерам смен
+export function summarizeWorkOrderHours(shiftsWithHours, workshops) {
+    const names = new Map(workshops.map(shop => [shop.ID, shop.name]));
+    const createRow = (id, label) => ({id, label, worked: 0, distributed: 0, byShift: new Map()});
+    const month = createRow(null, 'Всего за месяц');
+    const shops = new Map();
+    for (const {shift, worked, distributed} of shiftsWithHours) {
+        const id = shift.workshop_id;
+        if (!shops.has(id)) shops.set(id, createRow(id, names.get(id) || `Цех № ${id}`));
+        for (const row of [month, shops.get(id)]) {
+            row.worked += worked;
+            row.distributed += distributed;
+            if (!row.byShift.has(shift.number)) row.byShift.set(shift.number, {worked: 0, distributed: 0});
+            const shiftTotal = row.byShift.get(shift.number);
+            shiftTotal.worked += worked;
+            shiftTotal.distributed += distributed;
+        }
+    }
+    const sortedShops = [...shops.values()].sort((a, b) => a.label.localeCompare(b.label, 'ru', {numeric: true}) || a.id - b.id);
+    return {rows: [month, ...sortedShops], shiftNumbers: [...month.byShift.keys()].sort((a, b) => a - b)};
+}
+// --------- конец нового кода chat
 export const quantityText = (value, digits = 3) => {
     const number = Number(value || 0);
     return (number / (10 ** digits)).toFixed(digits).replace(/\.?0+$/, '') || '0';

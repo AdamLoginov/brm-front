@@ -5,11 +5,39 @@
     <div class="border rounded-3 p-3 bg-white"><label class="form-label">Месячная книга</label><select v-model="bookID" :disabled="loading||!!editor" class="form-select form-select-sm" style="max-width:300px" @change="openSelectedBook"><option :value="0" disabled>Выберите месяц</option><option v-for="b in books" :key="b.ID" :value="b.ID">{{ bookLabel(b) }}</option></select><div v-if="!books.length&&!loading" class="text-secondary mt-2">Создайте книгу для нужного месяца.</div></div>
     <div v-if="loading" class="p-3 text-secondary">Загрузка…</div>
     <template v-else-if="book">
-        <!-- новый код chat: итог по всем сменам выбранной книги -->
-        <div class="d-flex flex-wrap align-items-center column-gap-4 row-gap-1 border rounded-3 bg-body-tertiary px-3 py-2 mt-2">
-            <span><i class="bi bi-clock text-primary me-1" aria-hidden="true"></i> Отработано за месяц <strong class="text-nowrap">{{ quantityDisplay(monthHours.worked,2) }} чел.-ч</strong></span>
-            <span>Распределено по работам <strong class="text-nowrap">{{ quantityDisplay(monthHours.distributed,2) }} чел.-ч</strong></span>
-        </div>
+        <!-- --------- новый код chat: общий итог и разбивка по цехам и сменам -->
+        <section class="shift-summary mt-3" aria-labelledby="month-hours-title">
+            <header class="shift-summary-header">
+                <div class="shift-summary-title">
+                    <span class="shift-summary-icon"><i class="bi bi-bar-chart" aria-hidden="true"></i></span>
+                    <h3 id="month-hours-title" class="month-hours-title">Часы за месяц</h3>
+                </div>
+                <span class="small text-secondary">чел.-ч</span>
+            </header>
+            <div class="month-hours-grid">
+                <div v-for="row in monthHours.rows" :key="row.id ?? 'month'" class="month-hours-card" :class="{'month-hours-total': row.id === null}">
+                    <table class="month-hours">
+                        <caption>{{ row.label }}</caption>
+                        <thead>
+                            <tr><th scope="col">Смена</th><th scope="col">Отработано</th><th scope="col">Распределено</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr class="month-hours-subtotal">
+                                <th scope="row">Все смены</th>
+                                <td>{{ quantityDisplay(row.worked, 2) }}</td>
+                                <td>{{ quantityDisplay(row.distributed, 2) }}</td>
+                            </tr>
+                            <tr v-for="number in monthHours.shiftNumbers" :key="number">
+                                <th scope="row">№ {{ number }}</th>
+                                <td>{{ row.byShift.has(number) ? quantityDisplay(row.byShift.get(number).worked, 2) : '—' }}</td>
+                                <td>{{ row.byShift.has(number) ? quantityDisplay(row.byShift.get(number).distributed, 2) : '—' }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+        <!-- --------- конец нового кода chat -->
         <!-- новый код chat: поиск по работам всей месячной книги -->
         <div class="mt-3"><label for="work-book-search" class="form-label">Поиск работы по всей книге</label><input id="work-book-search" v-model="workSearch" :disabled="!!editor" type="search" class="form-control form-control-sm" placeholder="Наименование работы"></div>
         <div v-if="workSearch.trim()" class="border rounded-3 mt-2 overflow-auto" style="max-height:320px">
@@ -122,15 +150,11 @@ const shiftsWithHours = computed(() => (book.value?.shifts || []).map(shift => (
     distributed: allocatedWorkHours(shift.tasks || [])
 })));
 const dayShifts = computed(() => shiftsWithHours.value.filter(({shift}) => shift.day_id === dayID.value));
-const monthHours = computed(() => shiftsWithHours.value.reduce((total, {worked, distributed}) => {
-    total.worked += worked;
-    total.distributed += distributed;
-    return total;
-}, {worked: 0, distributed: 0}));
+const monthHours = computed(() => summarizeWorkOrderHours(shiftsWithHours.value, refs.value.workshops)); // новый код chat
 // --------- конец нового кода chat
 // --------- новый код chat: названия справочников для подробного просмотра смены
 // новый код chat: компактное имя, полное ФИО доступно при наведении.
-import { allocatedWorkHours, compactEmployeeName } from './workOrderHelpers'; // новый код chat
+import { allocatedWorkHours, compactEmployeeName, summarizeWorkOrderHours } from './workOrderHelpers'; // новый код chat
 const unitName = id => refs.value.units.find(unit => unit.ID === id)?.name || '—';
 const taskBlockName = task => { // новый код chat: поддержка блока без позиции и старых записей
     const position = refs.value.positions.find(row => row.ID === task.position_id);
@@ -217,6 +241,21 @@ const canLeave=()=>!editor.value||confirm('Покинуть книгу без с
 watch(()=>route.fullPath,()=>{importOpen.value=false;editor.value=null;book.value=null;dayID.value=0;bookID.value=0;createOpen.value=false;referencesOpen.value=false;notice.value='';load();},{immediate:true});onBeforeUnmount(()=>version++); // новый код chat: закрываем импорт при смене договора
 </script>
 <style scoped>
+/* --------- новый код chat: сводка часов в стиле карточек смен и статистики расходов */
+.month-hours-title { margin: 0; font-size: 14px; font-weight: 600; }
+.month-hours-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 8px; padding: 0 12px 12px; }
+.month-hours-card { min-width: 0; overflow-x: auto; padding: 8px 12px; border: 1px solid #dfe5ed; border-radius: 8px; background: #f8f9fb; }
+.month-hours-total { background: #f3f7fd; border-color: #d3e2f5; }
+.month-hours { width: 100%; color: #212529; font-size: 13px; font-variant-numeric: tabular-nums; }
+.month-hours caption { caption-side: top; padding: 0 0 4px; color: inherit; font-weight: 600; overflow-wrap: anywhere; }
+.month-hours th, .month-hours td { padding: 3px 4px; text-align: right; }
+.month-hours th:first-child { padding-left: 0; text-align: left; }
+.month-hours :is(th, td):last-child { padding-right: 0; }
+.month-hours thead th { color: #526174; font-size: 12px; font-weight: 500; border-bottom: 1px solid #dfe5ed; }
+.month-hours tbody th { font-weight: 400; }
+.month-hours-subtotal td { font-size: 15px; font-weight: 600; }
+.month-hours tbody tr + tr { border-top: 1px solid #e5e9ef; }
+/* --------- конец нового кода chat */
 /* новый код chat: отметка исключённых работ в книге и поиске */
 .accounted-row>td{background:#fce8e8;}
 .work-order-page {font-size:13px;} :deep(.btn),:deep(.form-control),:deep(.form-select){font-size:13px;} :deep(label){font-weight:500;}
