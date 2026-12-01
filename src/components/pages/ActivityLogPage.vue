@@ -16,24 +16,27 @@
             <div v-if="items.length" class="table-responsive">
                 <table class="table align-middle mb-0 activity-table">
                     <caption class="visually-hidden">Последние действия пользователей</caption>
-                    <thead><tr><th scope="col">Дата и время</th><th scope="col">Пользователь</th><th scope="col">Действие</th><th scope="col">Объект</th><th scope="col"><span class="visually-hidden">Подробности</span></th></tr></thead>
+                    <thead><tr><th scope="col">Дата и время</th><th scope="col">Пользователь</th><th scope="col">Действие</th><th scope="col">Что изменилось</th><th scope="col"><span class="visually-hidden">Подробности</span></th></tr></thead>
                     <tbody v-for="entry in items" :key="entry.id">
                         <tr>
                             <td><time :datetime="entry.created_at">{{ dateLabel(entry.created_at) }}</time></td>
                             <td>{{ entry.user_login }}</td>
                             <td><span class="action-tag" :class="actions[entry.action]?.style">{{ actions[entry.action]?.label || entry.action }}</span></td>
-                            <td>{{ entry.object }}</td>
+                            <!-- новый код chat: подробности раскрываются на месте краткой записи -->
+                            <td class="activity-description">
+                                <ActivityChanges v-if="expandedId === entry.id" :id="'activity-changes-'+entry.id"
+                                    :entry-id="entry.id" :parent-action="entry.action" />
+                                <ActivityChangeText v-else-if="entry.preview" :change="entry.preview"
+                                    :parent-action="entry.action" :compact="entry.has_details" />
+                                <template v-else>{{ entry.object }}</template>
+                            </td>
                             <td class="text-end">
-                                <button type="button" class="btn btn-link btn-sm p-0 text-nowrap"
+                                <button v-if="entry.has_details" type="button" class="btn btn-link btn-sm p-0 text-nowrap"
                                     :aria-expanded="expandedId === entry.id" :aria-controls="expandedId === entry.id ? 'activity-changes-'+entry.id : undefined"
                                     @click="expandedId = expandedId === entry.id ? null : entry.id">
                                     {{ expandedId === entry.id ? 'Свернуть' : 'Подробности' }}
                                 </button>
                             </td>
-                        </tr>
-                        <!-- новый код chat: загружаем изменения только для раскрытой записи -->
-                        <tr v-if="expandedId === entry.id" :id="'activity-changes-'+entry.id">
-                            <td colspan="5" class="bg-body-tertiary"><ActivityChanges :entry-id="entry.id" /></td>
                         </tr>
                     </tbody>
                 </table>
@@ -51,6 +54,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import api from '../../api';
 import ActivityChanges from '../ActivityChanges.vue'; // новый код chat
+import ActivityChangeText from '../ActivityChangeText.vue'; // новый код chat
 
 const actions = {
     create: {label: 'Добавление', style: 'action-create'},
@@ -85,7 +89,7 @@ async function loadPage(nextCursors) {
         });
         if (request.signal.aborted) return;
         items.value = data.items;
-        if (!items.value.some(item => item.id === expandedId.value)) expandedId.value = null; // новый код chat
+        if (!items.value.some(item => item.id === expandedId.value && item.has_details)) expandedId.value = null; // новый код chat
         hasMore.value = data.has_more;
         cursors.value = nextCursors;
     } catch {
@@ -107,13 +111,15 @@ onBeforeUnmount(() => activeRequest?.abort());
 .activity-table { color: #212529; font-size: 13px; }
 .activity-table th, .activity-table td { padding: 9px 14px; border-color: #e9edf3; }
 .activity-table th { background: #f8fafc; color: #536279; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.activity-table td { overflow-wrap: anywhere; }
+.activity-table td { overflow-wrap: anywhere; vertical-align: top; }
+.activity-description { width: 65%; min-width: 16rem; }
 .activity-table time { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .activity-table tbody:last-child tr:last-child td { border-bottom: 0; }
-.action-tag { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 12px; background: #f0f3f7; }
-.action-create { background: #e9f6ec; color: #216239; }
-.action-update { background: #edf3fc; color: #315e9c; }
-.action-delete { background: #fbeef0; color: #9a3444; }
+/* новый код chat: одинаковые метки действий в списке и раскрытой записи */
+.activity-panel :deep(.action-tag) { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 12px; background: #f0f3f7; }
+.activity-panel :deep(.action-create) { background: #e9f6ec; color: #216239; }
+.activity-panel :deep(.action-update) { background: #edf3fc; color: #315e9c; }
+.activity-panel :deep(.action-delete) { background: #fbeef0; color: #9a3444; }
 .activity-empty { padding: 32px 16px; text-align: center; color: #65738a; }
 .activity-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 10px; border-top: 1px solid #e2e7ef; font-size: 13px; }
 </style>
