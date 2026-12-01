@@ -1,4 +1,9 @@
 // --------- новый код chat: строковое форматирование денег без потери копеек
+// новый код chat: перевод целых неотрицательных копеек в строку рублей без округления
+export const moneyInputFromKopecks = value => {
+    const digits = String(value ?? 0).padStart(3, '0');
+    return digits.slice(0, -2) + '.' + digits.slice(-2);
+};
 export const normalizeMoneyInput = value => String(value ?? '').replace(/[ \u00a0\u202f]/g, '').replace(/,/g, '.');
 
 export const formatMoneyInput = value => {
