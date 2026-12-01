@@ -16,13 +16,24 @@
             <div v-if="items.length" class="table-responsive">
                 <table class="table align-middle mb-0 activity-table">
                     <caption class="visually-hidden">Последние действия пользователей</caption>
-                    <thead><tr><th scope="col">Дата и время</th><th scope="col">Пользователь</th><th scope="col">Действие</th><th scope="col">Объект</th></tr></thead>
-                    <tbody>
-                        <tr v-for="entry in items" :key="entry.id">
+                    <thead><tr><th scope="col">Дата и время</th><th scope="col">Пользователь</th><th scope="col">Действие</th><th scope="col">Объект</th><th scope="col"><span class="visually-hidden">Подробности</span></th></tr></thead>
+                    <tbody v-for="entry in items" :key="entry.id">
+                        <tr>
                             <td><time :datetime="entry.created_at">{{ dateLabel(entry.created_at) }}</time></td>
                             <td>{{ entry.user_login }}</td>
                             <td><span class="action-tag" :class="actions[entry.action]?.style">{{ actions[entry.action]?.label || entry.action }}</span></td>
                             <td>{{ entry.object }}</td>
+                            <td class="text-end">
+                                <button type="button" class="btn btn-link btn-sm p-0 text-nowrap"
+                                    :aria-expanded="expandedId === entry.id" :aria-controls="expandedId === entry.id ? 'activity-changes-'+entry.id : undefined"
+                                    @click="expandedId = expandedId === entry.id ? null : entry.id">
+                                    {{ expandedId === entry.id ? 'Свернуть' : 'Подробности' }}
+                                </button>
+                            </td>
+                        </tr>
+                        <!-- новый код chat: загружаем изменения только для раскрытой записи -->
+                        <tr v-if="expandedId === entry.id" :id="'activity-changes-'+entry.id">
+                            <td colspan="5" class="bg-body-tertiary"><ActivityChanges :entry-id="entry.id" /></td>
                         </tr>
                     </tbody>
                 </table>
@@ -39,6 +50,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import api from '../../api';
+import ActivityChanges from '../ActivityChanges.vue'; // новый код chat
 
 const actions = {
     create: {label: 'Добавление', style: 'action-create'},
@@ -51,6 +63,7 @@ const dateFormat = new Intl.DateTimeFormat('ru-RU', {
 });
 const dateLabel = value => dateFormat.format(new Date(value));
 const items = ref([]);
+const expandedId = ref(null); // новый код chat
 const hasMore = ref(false);
 const cursors = ref([null]);
 const requestedCursors = ref([null]);
@@ -72,6 +85,7 @@ async function loadPage(nextCursors) {
         });
         if (request.signal.aborted) return;
         items.value = data.items;
+        if (!items.value.some(item => item.id === expandedId.value)) expandedId.value = null; // новый код chat
         hasMore.value = data.has_more;
         cursors.value = nextCursors;
     } catch {
@@ -95,7 +109,7 @@ onBeforeUnmount(() => activeRequest?.abort());
 .activity-table th { background: #f8fafc; color: #536279; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .activity-table td { overflow-wrap: anywhere; }
 .activity-table time { font-variant-numeric: tabular-nums; white-space: nowrap; }
-.activity-table tbody tr:last-child td { border-bottom: 0; }
+.activity-table tbody:last-child tr:last-child td { border-bottom: 0; }
 .action-tag { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 12px; background: #f0f3f7; }
 .action-create { background: #e9f6ec; color: #216239; }
 .action-update { background: #edf3fc; color: #315e9c; }
