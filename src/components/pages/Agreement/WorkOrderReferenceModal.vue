@@ -10,6 +10,7 @@
             <div v-if="kind==='positions'" class="col-md-2"><label class="form-label">№ позиции</label><input v-model="form.number" required maxlength="50" class="form-control form-control-sm"></div>
             <div class="col"><label class="form-label">Наименование</label><input v-model="form.name" required maxlength="200" class="form-control form-control-sm"></div>
         </div>
+        <p v-if="movingPosition" class="form-text mb-0">При сохранении все работы этой позиции перейдут в выбранный блок.</p> <!-- новый код chat -->
         <!-- --------- новый код chat: подписанты ведомости настраиваются для выбранного цеха -->
         <details v-if="kind==='workshops'" :key="editing" :open="!!editing" class="signer-settings border rounded-3 mt-3">
             <summary class="px-3 py-2 fw-semibold">Подписанты ведомости</summary>
@@ -48,10 +49,11 @@
     <p v-if="!refs[kind].length" class="text-secondary">Записей пока нет.</p>
 </WorkOrderDialog></template>
 <script setup>
-import { ref, reactive } from 'vue'; import api from '../../../api'; import WorkOrderDialog from './WorkOrderDialog.vue'; import { workError } from './workOrderHelpers';
+import { ref, reactive, computed } from 'vue'; import api from '../../../api'; import WorkOrderDialog from './WorkOrderDialog.vue'; import { workError } from './workOrderHelpers';
 const props=defineProps({agreementId:[String,Number],refs:Object}); const emit=defineEmits(['close','changed']);
 const tabs=[{key:'workshops',name:'Цеха'},{key:'blocks',name:'Блоки'},{key:'positions',name:'Позиции'},{key:'units',name:'Единицы'}];
 const kind=ref('workshops'),editing=ref(null),busy=ref(false),error=ref('');const form=reactive({name:'',number:'',workshop_id:0,block_id:0});
+const movingPosition = computed(() => kind.value === 'positions' && editing.value && props.refs.positions.find(p => p.ID === editing.value)?.block_id !== form.block_id); // новый код chat
 // --------- новый код chat: черновик принадлежит форме и не изменяет данные справочника до сохранения
 let signerKey=0;
 function signerFields(value) {
@@ -99,7 +101,8 @@ const save=async()=>{
         }
         if(editing.value) await api.patch(`${url}/${editing.value}`,payload);
         else await api.post(`${url}/create`,payload);
-        reset();emit('changed');
+        const moved = movingPosition.value;
+        reset();emit('changed', {positionMoved: moved}); // новый код chat: обновить работы открытой книги
     }catch(e){error.value=workError(e);}finally{busy.value=false;}
 };
 // --------- конец нового кода chat

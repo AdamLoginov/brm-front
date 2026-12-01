@@ -143,7 +143,15 @@ const taskPositionName = id => {
 const materialName = id => materials.value.find(material => material.ID === id)?.name || `Материал № ${id}`;
 const materialUnitName = id => unitName(materials.value.find(material => material.ID === id)?.unit_id);
 // --------- конец нового кода chat
-const loadReferences=async()=>{const id=agreementID.value;try{const res=await api.get(`/agreements/${id}/work-references`);if(id===agreementID.value)refs.value=res.data;}catch(e){error.value=workError(e);}};
+const loadReferences = async (change) => { // новый код chat: после переноса обновляются и сохранённые работы
+    const id = agreementID.value;
+    try {
+        const res = await api.get(`/agreements/${id}/work-references`);
+        if (id !== agreementID.value) return;
+        refs.value = res.data;
+        if (change?.positionMoved) await loadBook();
+    } catch (e) { if (id === agreementID.value) error.value = workError(e); }
+};
 // --------- новый код chat: восстанавливаем доступную книгу и запоминаем только успешно открытую
 const loadBook = async () => {
     if (!bookID.value) return;
