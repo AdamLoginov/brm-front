@@ -128,6 +128,9 @@ const removeEmployee=i=>{if(confirm('Убрать сотрудника из см
 const save=async()=>{
     if(busy.value)return;busy.value=true;error.value='';
     try{
+        if(form.tasks.some(task=>task.materials.some(usage=>!availableMaterials.value.some(material=>material.ID===usage.material_id)))){
+            error.value='Выберите материал текущего цеха в каждой строке.';return;
+        } // новый код chat: проверка обязательного выбора
         const payload={...form,tasks:form.tasks.map(({quantity_precision,...task})=>task)};
         const url=`/agreements/${props.agreementId}/work-orders/shifts`;
         const res=props.shift?await api.patch(`${url}/${props.shift.ID}`,payload):await api.post(`${url}/create`,payload);

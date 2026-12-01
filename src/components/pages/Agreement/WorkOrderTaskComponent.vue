@@ -22,7 +22,7 @@
             <span class="work-material-label">Материалы</span>
             <div class="work-material-list">
                 <div v-for="(row,i) in task.materials" :key="i" class="work-material-input">
-                    <select v-model="row.material_id" required class="form-select form-select-sm" :aria-label="`Материал ${i+1}, работа ${index+1}`"><option :value="0" disabled>Выберите материал</option><option v-for="m in materials" :key="m.ID" :value="m.ID">{{ m.name }} · доступно {{ quantityDisplay(m.available) }} {{ unitName(m.unit_id) }}</option></select>
+                    <WorkOrderMaterialSelect v-model="row.material_id" :materials="materials" :unit-name="unitName" :aria-label="`Материал ${i+1}, работа ${index+1}`" /> <!-- новый код chat -->
                     <QuantityInputComponent v-model="row.quantity" :precision="3" required placeholder="Кол-во" class="form-control form-control-sm" :aria-label="`Количество материала ${i+1}, работа ${index+1}`" />
                     <span class="text-secondary">{{ unitName(materials.find(m=>m.ID===row.material_id)?.unit_id) || '—' }}</span>
                     <button type="button" class="btn btn-sm text-danger" title="Убрать материал" aria-label="Убрать материал из работы" @click="removeMaterial(i)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
@@ -33,7 +33,8 @@
     </td></tr>
 </template>
 <script setup>
-import {computed,ref,watch,onMounted,nextTick} from 'vue';import QuantityInputComponent from '../../QuantityInputComponent.vue';import {quantityDisplay} from './workOrderHelpers'; // новый код chat
+import {computed,ref,watch,onMounted,nextTick} from 'vue';import QuantityInputComponent from '../../QuantityInputComponent.vue';
+import WorkOrderMaterialSelect from './WorkOrderMaterialSelect.vue'; // новый код chat
 const props=defineProps({task:Object,index:Number,refs:Object,workshopId:Number,materials:Array});const emit=defineEmits(['remove','duplicate']);
 // --------- новый код chat: зависимый выбор блока и позиции, включая открытие сохранённой работы
 const selectedBlockID = computed({get:()=>props.task.block_id || 0,set:value=>{props.task.block_id=value;}}); // новый код chat: блок сохраняется отдельно от позиции
@@ -75,7 +76,7 @@ const removeMaterial=i=>{if(confirm('Убрать материал из рабо
 .work-materials { display:flex; gap:10px; align-items:flex-start; padding-right:8px; }
 .work-material-label { font-size:12px; color:#536278; padding-top:6px; }
 .work-material-list { flex:1; min-width:0; display:grid; gap:4px; }
-.work-material-input { display:grid; grid-template-columns:minmax(180px,1fr) 90px 45px 28px; gap:6px; align-items:center; }
+.work-material-input { display:grid; grid-template-columns:minmax(180px,1fr) 90px 45px 28px; gap:6px; align-items:start; } /* новый код chat: количество остаётся рядом с полем выбора */
 .work-material-input > span { font-size:12px; overflow-wrap:anywhere; }
 /* --------- конец нового кода chat */
 </style>

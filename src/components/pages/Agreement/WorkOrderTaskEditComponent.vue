@@ -14,8 +14,8 @@
                 <div class="col-12"><label class="d-flex gap-2 align-items-center"><input v-model="form.accounted" type="checkbox" class="form-check-input m-0">Не учтён</label></div>
             </div>
             <h4 class="fs-6 mt-3">Материалы</h4>
-            <div v-for="(usage,index) in form.materials" :key="index" class="d-flex gap-2 mb-2">
-                <select v-model="usage.material_id" required class="form-select form-select-sm" aria-label="Материал"><option :value="0" disabled>Выберите материал</option><option v-for="material in availableMaterials" :key="material.ID" :value="material.ID">{{ material.name }} · доступно {{ quantityDisplay(material.available) }} {{ unitName(material.unit_id) }}</option></select>
+            <div v-for="(usage,index) in form.materials" :key="index" class="d-flex align-items-start gap-2 mb-2">
+                <WorkOrderMaterialSelect v-model="usage.material_id" :materials="availableMaterials" :unit-name="unitName" aria-label="Материал" /> <!-- новый код chat -->
                 <QuantityInputComponent v-model="usage.quantity" :precision="3" required class="form-control form-control-sm material-quantity" aria-label="Количество материала" />
                 <button type="button" class="btn btn-outline-danger btn-sm" aria-label="Убрать материал" @click="removeMaterial(index)">×</button>
             </div>
@@ -28,7 +28,8 @@
 import {reactive,ref,computed} from 'vue';
 import api from '../../../api';
 import QuantityInputComponent from '../../QuantityInputComponent.vue';
-import {quantityText,quantityDisplay,workError,workQuantity} from './workOrderHelpers'; // новый код chat: объёмы до тысячных
+import {quantityText,workError,workQuantity} from './workOrderHelpers'; // новый код chat: объёмы до тысячных
+import WorkOrderMaterialSelect from './WorkOrderMaterialSelect.vue'; // новый код chat
 const props=defineProps({agreementId:[String,Number],row:Object,refs:Object,materials:Array});
 const emit=defineEmits(['saved','cancel','busy']);
 const busy=ref(false),error=ref('');
@@ -45,6 +46,9 @@ const save=async()=>{
     if(busy.value)return;busy.value=true;emit('busy',true);error.value='';
     // --------- новый код chat: исключаем служебную точность без изменения формы и объёма
     try{
+        if(form.materials.some(usage=>!availableMaterials.value.some(material=>material.ID===usage.material_id))){
+            error.value='Выберите материал текущего цеха в каждой строке.';return;
+        } // новый код chat: проверка обязательного выбора
         const {quantity_precision,...payload}=form;
         const {data}=await api.patch(`/agreements/${props.agreementId}/work-orders/tasks/${task.ID}`,{version,task:payload});
         emit('saved',data);

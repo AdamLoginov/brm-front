@@ -1,0 +1,106 @@
+<!-- --------- новый код chat: журнал действий пользователей -->
+<template>
+    <div class="container-fluid py-3 activity-page">
+        <header class="activity-header">
+            <h1>Журнал действий</h1>
+            <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="loading" @click="loadPage([null])">
+                <i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>Обновить
+            </button>
+        </header>
+        <section class="activity-panel" aria-label="Действия пользователей" :aria-busy="loading">
+            <div v-if="error" class="alert alert-danger m-3 py-2" role="alert">
+                {{ error }} <button type="button" class="btn btn-link btn-sm" @click="loadPage(requestedCursors)">Повторить</button>
+            </div>
+            <div v-if="!items.length && loading" class="activity-empty" role="status">Загружаем журнал…</div>
+            <div v-else-if="!items.length && !error" class="activity-empty">В журнале пока нет записей.</div>
+            <div v-if="items.length" class="table-responsive">
+                <table class="table align-middle mb-0 activity-table">
+                    <caption class="visually-hidden">Последние действия пользователей</caption>
+                    <thead><tr><th scope="col">Дата и время</th><th scope="col">Пользователь</th><th scope="col">Действие</th><th scope="col">Объект</th></tr></thead>
+                    <tbody>
+                        <tr v-for="entry in items" :key="entry.id">
+                            <td><time :datetime="entry.created_at">{{ dateLabel(entry.created_at) }}</time></td>
+                            <td>{{ entry.user_login }}</td>
+                            <td><span class="action-tag" :class="actions[entry.action]?.style">{{ actions[entry.action]?.label || entry.action }}</span></td>
+                            <td>{{ entry.object }}</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <nav v-if="cursors.length > 1 || hasMore" class="activity-pagination" aria-label="Страницы журнала">
+                <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="loading || cursors.length === 1" @click="loadPage(cursors.slice(0, -1))">Назад</button>
+                <span>Страница {{ cursors.length }}</span>
+                <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="loading || !hasMore" @click="loadPage([...cursors, items.at(-1).id])">Далее</button>
+            </nav>
+        </section>
+    </div>
+</template>
+
+<script setup>
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import api from '../../api';
+
+const actions = {
+    create: {label: 'Добавление', style: 'action-create'},
+    update: {label: 'Изменение', style: 'action-update'},
+    delete: {label: 'Удаление', style: 'action-delete'},
+};
+const dateFormat = new Intl.DateTimeFormat('ru-RU', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+});
+const dateLabel = value => dateFormat.format(new Date(value));
+const items = ref([]);
+const hasMore = ref(false);
+const cursors = ref([null]);
+const requestedCursors = ref([null]);
+const loading = ref(false);
+const error = ref('');
+let activeRequest;
+
+async function loadPage(nextCursors) {
+    activeRequest?.abort();
+    const request = new AbortController();
+    activeRequest = request;
+    requestedCursors.value = nextCursors;
+    loading.value = true;
+    error.value = '';
+    try {
+        const {data} = await api.get('/activity-log', {
+            params: {limit: 50, before: nextCursors.at(-1) ?? undefined},
+            signal: request.signal,
+        });
+        if (request.signal.aborted) return;
+        items.value = data.items;
+        hasMore.value = data.has_more;
+        cursors.value = nextCursors;
+    } catch {
+        if (!request.signal.aborted) error.value = 'Не удалось загрузить журнал действий.';
+    } finally {
+        if (!request.signal.aborted) loading.value = false;
+    }
+}
+onMounted(() => loadPage([null]));
+onBeforeUnmount(() => activeRequest?.abort());
+</script>
+
+<style scoped>
+.activity-page { color: #263445; font-size: 14px; }
+.activity-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.activity-header h1 { margin: 0; font-size: 24px; font-weight: 650; }
+.activity-page .btn { font-size: 13px; border-radius: 7px; }
+.activity-panel { overflow: hidden; border: 1px solid #e2e7ef; border-radius: 12px; background: #fff; }
+.activity-table { color: #212529; font-size: 13px; }
+.activity-table th, .activity-table td { padding: 9px 14px; border-color: #e9edf3; }
+.activity-table th { background: #f8fafc; color: #536279; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.activity-table td { overflow-wrap: anywhere; }
+.activity-table time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.activity-table tbody tr:last-child td { border-bottom: 0; }
+.action-tag { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 12px; background: #f0f3f7; }
+.action-create { background: #e9f6ec; color: #216239; }
+.action-update { background: #edf3fc; color: #315e9c; }
+.action-delete { background: #fbeef0; color: #9a3444; }
+.activity-empty { padding: 32px 16px; text-align: center; color: #65738a; }
+.activity-pagination { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 10px; border-top: 1px solid #e2e7ef; font-size: 13px; }
+</style>
+<!-- --------- конец нового кода chat -->

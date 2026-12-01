@@ -80,6 +80,7 @@ const routes = [
   { path: '/login', name: 'login', component: Login, meta:{requiresAuth: false} },
   
   { path: '/users', name: 'users-all', component: UsersPage, meta:{requiresAuth: true} },
+  { path: '/activity-log', name: 'activity-log', component: () => import('../components/pages/ActivityLogPage.vue'), meta: {requiresAuth: true} }, // новый код chat: журнал действий из меню профиля
   { path: '/users/create', name: 'user-create', component: UserCreatePage, meta:{requiresAuth: true} },
   { path: '/users/upload/:id', name: 'user-upload', component: UserUploadPage, meta:{requiresAuth: true} },
 
