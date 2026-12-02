@@ -101,14 +101,51 @@
         <WorkOrderDialog v-if="selectedGroup" title="Исходные записи работы" :busy="taskBusy" @close="closeTaskDialog">
             <div v-if="taskError" class="alert alert-danger py-2">{{ taskError }}</div> <!-- новый код chat -->
             <h3 class="fs-6">{{ selectedGroup.name }}</h3>
+            <!-- новый код chat: поля применяются только к записям открытой группы -->
+            <template v-if="!groupEdit && !distributing && !materialForm && selectedGroup.rows.length > 1">
+                <button type="button" class="btn btn-outline-primary btn-sm mb-2 me-2" :disabled="taskBusy || !!editingRow" @click="startGroupEdit">Изменить всю группу ({{ selectedGroup.rows.length }})</button>
+                <button type="button" class="btn btn-outline-primary btn-sm mb-2" :disabled="taskBusy || !!editingRow" @click="distributing=true;taskError=''">Распределить итог</button>
+                <button type="button" class="btn btn-outline-primary btn-sm mb-2 ms-2" :disabled="taskBusy || !!editingRow" @click="materialForm={id:0,total:''};taskError=''">Распределить материал</button>
+                <button type="button" class="btn btn-outline-secondary btn-sm mb-2 ms-2" :disabled="taskBusy || !!editingRow" @click="markGroup">Вся группа не учтена</button>
+            </template>
+            <!-- новый код chat: целевой расход материала для текущей группы -->
+            <form v-if="materialForm" class="border rounded-3 bg-light p-3 mb-2" @submit.prevent="applyMaterial">
+                <fieldset :disabled="taskBusy" class="border-0 p-0">
+                    <!-- новый код chat: те же поля выбора и количества, что в форме отдельной работы -->
+                    <h3 class="fs-6">Распределить материал</h3>
+                    <div class="d-flex align-items-start gap-2 mb-2">
+                        <WorkOrderMaterialSelect v-model="materialForm.id" class="flex-grow-1" :materials="distributionStock" :unit-name="unitName" aria-label="Материал цеха" />
+                        <QuantityInputComponent v-model="materialForm.total" :precision="3" required class="form-control form-control-sm material-quantity" placeholder="Общий расход" aria-label="Общий расход материала" />
+                    </div>
+                    <div v-if="materialPlan.error" class="text-danger my-2">{{ materialPlan.error }}</div>
+                    <template v-if="materialPlan.rows.length">
+                        <table class="table table-sm mt-2"><thead><tr><th>Дата</th><th>Смена</th><th>Объём работ</th><th>Было</th><th>Станет</th></tr></thead><tbody><tr v-for="r in materialPlan.rows" :key="r.id"><td>{{ dateLabel(r.date) }}</td><td>{{ r.shift }}</td><td>{{ quantityDisplay(r.quantity) }}</td><td>{{ quantityDisplay(r.oldMaterial) }}</td><td>{{ quantityDisplay(r.material) }}</td></tr></tbody></table>
+                        <p>{{ materialPlan.delta < 0 ? 'Вернётся на склад' : 'Дополнительно со склада' }}: {{ quantityDisplay(Math.abs(materialPlan.delta)) }} {{ materialUnit(materialForm.id) }}</p>
+                    </template>
+                    <button class="btn btn-primary btn-sm me-2" :disabled="materialPlan.error || !materialPlan.rows.some(r=>r.material!==r.oldMaterial)">Применить</button><button type="button" class="btn btn-outline-secondary btn-sm" @click="materialForm=null">Отмена</button>
+                </fieldset>
+            </form>
+            <!-- новый код chat: расчёт итогов только по строкам открытой группы -->
+            <WorkGroupDistribution v-if="distributing" :rows="selectedGroup.rows" :busy="taskBusy" @cancel="distributing=false" @apply="saveDistribution"/>
+            <form v-if="groupEdit" class="border rounded-3 bg-light p-2 mb-2" @submit.prevent="saveGroup">
+                <fieldset :disabled="taskBusy" class="row g-2 align-items-end">
+                    <label class="col-md-6">Наименование работы<input v-model="groupEdit.name" required class="form-control form-control-sm"></label>
+                    <label class="col-md-3">Единица измерения<select v-model="groupEdit.unitID" class="form-select form-select-sm"><option :value="0">Без единицы</option><option v-for="unit in refs.units" :key="unit.ID" :value="unit.ID">{{ unit.name }}</option></select></label>
+                    <!-- новый код chat: блок и позиция для всех исходных записей -->
+                    <label class="col-md-4">Блок<select v-model="groupEdit.blockID" class="form-select form-select-sm" @change="groupEdit.positionID=0"><option :value="0">Без блока</option><option v-for="block in groupBlocks" :key="block.ID" :value="block.ID">{{ block.name }}</option></select></label>
+                    <label class="col-md-5">Позиция<select v-model="groupEdit.positionID" class="form-select form-select-sm" @change="setGroupPosition"><option :value="0">Без позиции</option><option v-for="position in groupPositions" :key="position.ID" :value="position.ID">{{ position.number }} · {{ position.name }}</option></select></label>
+                    <div class="col-auto d-flex gap-1"><button class="btn btn-primary btn-sm" :disabled="!groupChanged">Сохранить ({{ selectedGroup.rows.length }})</button><button type="button" class="btn btn-outline-secondary btn-sm" @click="groupEdit=null">Отмена</button></div>
+                </fieldset>
+            </form>
             <p class="text-secondary">Записей: {{ selectedGroup.rows.length }} · {{ selectionTitle }} · {{ monthLabel }}</p> <!-- новый код chat -->
-            <div class="table-responsive"><table class="table table-sm align-middle mb-0">
+            <div class="table-responsive" :inert="!!groupEdit || distributing || !!materialForm"><table class="table table-sm align-middle mb-0">
                 <thead><tr><th>Дата</th><th>Смена</th><th>Работа</th><th class="text-end">Объём</th><th>Ед.</th><th class="text-end">Чел.-ч</th><th>Материалы</th><th>Действия</th></tr></thead>
                 <!-- новый код chat: ссылка открывает исходную книгу на дате выбранной работы -->
                 <!-- новый код chat: SVG-действия с подсказками и доступными названиями -->
                 <!-- новый код chat: действия расположены в одну строку -->
                 <tbody><tr v-for="row in selectedGroup.rows" :key="row.task.ID"><td class="text-nowrap">{{ dateLabel(row.date) }}</td><td>{{ row.shift.number }}</td><td><RouterLink :to="{name:'agreement-work-orders',params:{id:route.params.id},query:{book:route.params.bookId,date:row.date}}" title="Открыть день в книге наряд-заданий">{{ row.task.name }}</RouterLink></td><td class="text-end" :class="{'text-danger':!workQuantity(row.task)}">{{ workQuantity(row.task)?quantityDisplay(workQuantity(row.task),3):'—' }}</td><td>{{ unitName(row.task.unit_id) }}</td><td class="text-end" :class="{'text-danger':hoursMissing(row.task)}">{{ hoursMissing(row.task)?'—':quantityDisplay(row.task.hours_hundredths,2) }}</td><td><div v-for="usage in row.task.materials" :key="usage.ID">{{ materialName(usage.material_id) }} — {{ quantityDisplay(usage.quantity_thousandths) }} {{ materialUnit(usage.material_id) }}</div><span v-if="!row.task.materials?.length">—</span></td><td><div class="d-flex align-items-center gap-2 flex-nowrap"><label class="d-flex gap-1 align-items-center text-nowrap m-0" title="Не учтён"><input type="checkbox" class="form-check-input m-0" aria-label="Не учтён" :checked="row.task.accounted" :disabled="taskBusy||!!editingRow" @change="toggleAccounted(row,$event)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></label><button type="button" class="task-action flex-shrink-0" title="Изменить работу" aria-label="Изменить работу" :disabled="taskBusy||!!editingRow" @click="editingRow=row;taskError=''"><i class="bi bi-pencil" aria-hidden="true"></i></button></div></td></tr></tbody>
-                <tfoot><tr><th colspan="3">Итого</th><th class="text-end" :class="{'text-danger':selectedGroup.missingQuantity}">{{ quantityDisplay(selectedGroup.quantity,2) }}</th><td>{{ unitName(selectedGroup.unitID) }}</td><th class="text-end" :class="{'text-danger':selectedGroup.missingHours}">{{ quantityDisplay(selectedGroup.hours,2) }}</th><td colspan="2"></td></tr></tfoot>
+                <!-- новый код chat: итог объёма хранится в тысячных, как и значения отдельных строк -->
+                <tfoot><tr><th colspan="3">Итого</th><th class="text-end" :class="{'text-danger':selectedGroup.missingQuantity}">{{ quantityDisplay(selectedGroup.quantity,3) }}</th><td>{{ unitName(selectedGroup.unitID) }}</td><th class="text-end" :class="{'text-danger':selectedGroup.missingHours}">{{ quantityDisplay(selectedGroup.hours,2) }}</th><td colspan="2"></td></tr></tfoot>
             </table></div>
             <p v-if="selectedGroup.missingQuantity||selectedGroup.missingHours" class="text-danger mt-2 mb-0">Незаполненные значения приняты за 0. Итоги с пропусками выделены красным.</p>
             <WorkOrderTaskEditComponent v-if="editingRow" :key="editingRow.task.ID" :agreement-id="route.params.id" :row="editingRow" :refs="refs" :materials="materials" @busy="taskBusy=$event" @cancel="editingRow=null" @saved="taskSaved(editingRow,$event)" /> <!-- новый код chat -->
@@ -122,11 +159,142 @@ import { useRoute } from 'vue-router';
 import api from '../../../api';
 import WorkOrderTaskEditComponent from './WorkOrderTaskEditComponent.vue'; // новый код chat
 import WorkOrderDialog from './WorkOrderDialog.vue'; // новый код chat
+import WorkGroupDistribution from './WorkGroupDistribution.vue'; // новый код chat
+import WorkOrderMaterialSelect from './WorkOrderMaterialSelect.vue'; // новый код chat
+import QuantityInputComponent from '../../QuantityInputComponent.vue';
+import {materialPreview} from './workGroupDistribution.js'; // новый код chat
 import { emptyWorkReferences, quantityDisplay, workError ,workQuantity} from './workOrderHelpers'; // новый код chat: объёмы до тысячных
 const route=useRoute();
 const book=ref(null),refs=ref(emptyWorkReferences()),materials=ref([]),loading=ref(false),error=ref('');
 const positionID=ref(0); // новый код chat: выбор только через кнопки позиций
 const selectedGroup=ref(null); // новый код chat
+// --------- новый код chat: применяем только изменённые поля, версии общие для работ одной смены
+const groupEdit=ref(null);
+// новый код chat: без выбранного блока доступны все позиции цеха.
+const groupBlocks=computed(()=>refs.value.blocks.filter(block=>selectedGroup.value?.rows.every(row=>row.shift.workshop_id===block.workshop_id)));
+const groupPositions=computed(()=>refs.value.positions.filter(position=>groupBlocks.value.some(block=>block.ID===position.block_id) && (!groupEdit.value?.blockID || position.block_id===groupEdit.value.blockID)));
+function setGroupPosition(){
+    const position=refs.value.positions.find(item=>item.ID===groupEdit.value.positionID);
+    if(position)groupEdit.value.blockID=position.block_id;
+}
+const locationChanged=computed(()=>groupEdit.value && (groupEdit.value.blockID!==groupEdit.value.originalBlock || groupEdit.value.positionID!==groupEdit.value.originalPosition));
+const groupChanged=computed(()=>groupEdit.value && groupEdit.value.name.trim() && (locationChanged.value || groupEdit.value.name!==selectedGroup.value?.name || groupEdit.value.unitID!==(selectedGroup.value?.unitID||0)));
+function startGroupEdit(){
+    taskError.value='';
+    const task=selectedGroup.value.rows[0].task;
+    const positionID=task.position_id||0;
+    const blockID=refs.value.positions.find(position=>position.ID===positionID)?.block_id||task.block_id||0;
+    groupEdit.value={name:selectedGroup.value.name,unitID:selectedGroup.value.unitID||0,blockID,positionID,originalBlock:blockID,originalPosition:positionID};
+}
+async function saveGroup(){
+    if(taskBusy.value || !groupChanged.value)return;
+    const group=selectedGroup.value, changes={};
+    if(groupEdit.value.name!==group.name)changes.name=groupEdit.value.name.trim();
+    if(groupEdit.value.unitID!==(group.unitID||0))changes.unit_id=groupEdit.value.unitID;
+    const rows=group.rows.map(({task,shift})=>({id:task.ID,shift_id:shift.ID,version:shift.version}));
+    taskBusy.value=true;taskError.value='';
+    try {
+        const payload={rows,...changes};
+        if(locationChanged.value){
+            payload.location={block_id:groupEdit.value.blockID,position_id:groupEdit.value.positionID};
+            Object.assign(changes,payload.location);
+        }
+        await api.patch(`/agreements/${route.params.id}/work-orders/books/${route.params.bookId}/task-group`,payload);
+        if(selectedGroup.value!==group)return;
+        const shifts=new Set();
+        for(const {task,shift} of group.rows){Object.assign(task,changes);shifts.add(shift);}
+        for(const shift of shifts)shift.version++;
+        if(payload.location)positionID.value=taskSelection(group.rows[0].task,group.rows[0].shift);
+        groupEdit.value=null;
+        selectedGroup.value=groupedRows.value.find(item=>item.rows.some(row=>row.task.ID===rows[0].id))||null;
+    }catch(e){taskError.value=workError(e);}finally{taskBusy.value=false;}
+}
+const distributing=ref(false);
+async function saveDistribution(plan){
+    if(taskBusy.value)return;
+    const group=selectedGroup.value;
+    const rows=group.rows.map(({task,shift},i)=>{
+        const r=plan[i], patch={id:task.ID,shift_id:shift.ID,version:shift.version};
+        if((r.quantity||null)!==r.oldQuantity)patch.quantity_thousandths=r.quantity;
+        if(r.hours!==r.oldHours)patch.hours_hundredths=r.hours;
+        return patch;
+    });
+    taskBusy.value=true;taskError.value='';
+    try {
+        await api.patch(`/agreements/${route.params.id}/work-orders/books/${route.params.bookId}/task-group`,{rows});
+        if(selectedGroup.value!==group)return;
+        const shifts=new Set();
+        group.rows.forEach(({task,shift},i)=>{
+            const patch=rows[i];
+            if(patch.quantity_thousandths!=null){
+                task.quantity_thousandths=patch.quantity_thousandths;
+                task.quantity_hundredths=Math.trunc(patch.quantity_thousandths/10);
+            }
+            if(patch.hours_hundredths!=null){task.hours_hundredths=patch.hours_hundredths;task.hours_not_specified=false;}
+            shifts.add(shift);
+        });
+        for(const shift of shifts)shift.version++;
+        distributing.value=false;
+        selectedGroup.value=groupedRows.value.find(item=>item.key===group.key)||null;
+    }catch(e){taskError.value=workError(e);}finally{taskBusy.value=false;}
+}
+const materialForm=ref(null);
+const groupStock=computed(()=>materials.value.filter(m=>selectedGroup.value?.rows.every(r=>r.shift.workshop_id===m.workshop_id)));
+// новый код chat: к остатку добавляем уже списанное на выбранные работы.
+const distributionStock=computed(()=>{
+    const assigned=new Map();
+    for(const row of selectedGroup.value?.rows||[]){
+        for(const usage of row.task.materials||[]){
+            assigned.set(usage.material_id,(assigned.get(usage.material_id)||0)+usage.quantity_thousandths);
+        }
+    }
+    return groupStock.value.map(m=>({...m,available:m.balance+(assigned.get(m.ID)||0)}));
+});
+const materialPlan=computed(()=>{
+    const form=materialForm.value;
+    if(!form?.id || !form.total.trim())return {rows:[]};
+    try {
+        const rows=materialPreview(selectedGroup.value.rows,form.id,form.total);
+        const delta=rows.reduce((s,r)=>s+r.material-r.oldMaterial,0);
+        const stock=groupStock.value.find(m=>m.ID===form.id);
+        return {rows,delta,error:!stock || delta>stock.balance?'На складе недостаточно материала':''};
+    }catch(e){return {rows:[],error:e.message};}
+});
+function markGroup(){
+    if(confirm('Отметить все записи группы как «Не учтена»?'))saveGroupUsage({accounted:true});
+}
+function applyMaterial(){
+    if(!materialPlan.value.error && materialPlan.value.rows.length)saveGroupUsage({material_id:materialForm.value.id},materialPlan.value.rows);
+}
+async function saveGroupUsage(fields,plan=[]){
+    if(taskBusy.value)return;
+    const group=selectedGroup.value;
+    const rows=group.rows.map(({task,shift},i)=>{
+        const row={id:task.ID,shift_id:shift.ID,version:shift.version};
+        if(plan[i] && plan[i].oldMaterial!==plan[i].material)row.material_quantity=plan[i].material;
+        return row;
+    });
+    taskBusy.value=true;taskError.value='';
+    try{
+        await api.patch(`/agreements/${route.params.id}/work-orders/books/${route.params.bookId}/task-group`,{...fields,rows});
+        if(selectedGroup.value!==group)return;
+        const shifts=new Set();
+        const stock=materials.value.find(m=>m.ID===fields.material_id);
+        group.rows.forEach(({task,shift},i)=>{
+            shifts.add(shift);
+            if(fields.accounted)task.accounted=true;
+            if(rows[i].material_quantity!=null){
+                task.materials=(task.materials||[]).filter(m=>m.material_id!==stock.ID);
+                if(plan[i].material)task.materials.push({material_id:stock.ID,quantity_thousandths:plan[i].material});
+                stock.balance+=plan[i].oldMaterial-plan[i].material;
+            }
+        });
+        for(const shift of shifts)shift.version++;
+        selectedGroup.value=null;
+    }catch(e){taskError.value=workError(e);}finally{taskBusy.value=false;}
+}
+watch(selectedGroup,()=>{groupEdit.value=null;distributing.value=false;materialForm.value=null;});
+// --------- конец нового кода chat
 // --------- новый код chat: адресное сохранение без перезагрузки смены
 const editingRow=ref(null),taskBusy=ref(false),taskError=ref('');
 const closeTaskDialog=()=>{if(taskBusy.value)return;if(editingRow.value&&!confirm('Закрыть окно без сохранения изменений работы?'))return;editingRow.value=null;taskError.value='';selectedGroup.value=null;};
@@ -327,6 +495,7 @@ onBeforeUnmount(()=>version++);
 // --------- конец нового кода chat
 </script>
 <style scoped>
+.material-quantity { max-width:110px; } /* новый код chat */
 /* --------- новый код chat: переключатель режимов и поля периодов в стиле форм договора */
 .export-label { float: none; width: auto; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 .export-modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px; padding: 3px; border: 1px solid var(--bs-border-color); border-radius: 8px; background: var(--bs-tertiary-bg); }
