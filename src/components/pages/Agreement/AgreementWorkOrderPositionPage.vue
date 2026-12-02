@@ -115,7 +115,6 @@
                 <button type="button" class="btn btn-outline-primary btn-sm mb-2 ms-2" :disabled="taskBusy || !!editingRow" @click="materialForm={id:0,total:''};taskError=''">Распределить материал</button>
                 <button type="button" class="btn btn-outline-secondary btn-sm mb-2 ms-2" :disabled="taskBusy || !!editingRow" @click="markGroup">Вся группа не учтена</button>
             </template>
-            <!-- новый код chat: целевой расход материала для текущей группы -->
             <form v-if="materialForm" class="border rounded-3 bg-light p-3 mb-2" @submit.prevent="applyMaterial">
                 <fieldset :disabled="taskBusy" class="border-0 p-0">
                     <!-- новый код chat: те же поля выбора и количества, что в форме отдельной работы -->
@@ -154,6 +153,16 @@
                 <!-- новый код chat: итог объёма хранится в тысячных, как и значения отдельных строк -->
                 <tfoot><tr><th colspan="3">Итого</th><th class="text-end" :class="{'text-danger':selectedGroup.missingQuantity}">{{ quantityDisplay(selectedGroup.quantity,3) }}</th><td>{{ unitName(selectedGroup.unitID) }}</td><th class="text-end" :class="{'text-danger':selectedGroup.missingHours}">{{ quantityDisplay(selectedGroup.hours,2) }}</th><td colspan="2"></td></tr></tfoot>
             </table></div>
+            <!-- новый код chat: удаление списания материала из работ группы -->
+            <section v-if="selectedGroup.materials.length && !groupEdit && !distributing && !materialForm && !editingRow" class="border rounded-3 p-2 mt-3">
+                <h3 class="small fw-bold mb-1">Материалы группы</h3>
+                <div v-for="item in selectedGroup.materials" :key="item.id" class="d-flex align-items-center gap-2 py-1">
+                    <span class="me-auto">{{ materialName(item.id) }}</span>
+                    <strong class="text-nowrap">{{ quantityDisplay(item.quantity) }} {{ materialUnit(item.id) }}</strong>
+                    <button type="button" class="btn btn-sm btn-outline-danger" :disabled="taskBusy" :aria-label="'Удалить материал ' + materialName(item.id)" @click="removeGroupMaterial(item)">Удалить</button>
+                </div>
+            </section>
+            <!-- новый код chat: целевой расход материала для текущей группы -->
             <p v-if="selectedGroup.missingQuantity||selectedGroup.missingHours" class="text-danger mt-2 mb-0">Незаполненные значения приняты за 0. Итоги с пропусками выделены красным.</p>
         </WorkOrderDialog>
     </div>
@@ -268,6 +277,14 @@ const materialPlan=computed(()=>{
 });
 function markGroup(){
     if(confirm('Отметить все записи группы как «Не учтена»?'))saveGroupUsage({accounted:true});
+}
+// новый код chat: обнуление расхода выбранного материала во всех строках группы
+function removeGroupMaterial(item){
+    if(taskBusy.value)return;
+    const amount=quantityDisplay(item.quantity)+' '+materialUnit(item.id);
+    if(confirm('Удалить «'+materialName(item.id)+'» из работ этой группы? На склад вернётся '+amount+'.')){
+        saveGroupUsage({material_id:item.id},materialPreview(selectedGroup.value.rows,item.id,'0'));
+    }
 }
 function applyMaterial(){
     if(!materialPlan.value.error && materialPlan.value.rows.length)saveGroupUsage({material_id:materialForm.value.id},materialPlan.value.rows);
