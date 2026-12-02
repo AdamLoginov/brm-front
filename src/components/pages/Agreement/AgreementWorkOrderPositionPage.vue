@@ -101,6 +101,13 @@
         <WorkOrderDialog v-if="selectedGroup" title="Исходные записи работы" :busy="taskBusy" @close="closeTaskDialog">
             <div v-if="taskError" class="alert alert-danger py-2">{{ taskError }}</div> <!-- новый код chat -->
             <h3 class="fs-6">{{ selectedGroup.name }}</h3>
+            <!-- новый код chat: редактор над исходными записями и контекст выбранной строки -->
+            <section v-if="editingRow" ref="editPanel" tabindex="-1" class="work-edit-panel mb-3">
+                <header class="rounded-top px-3 py-2 bg-primary-subtle"><strong>{{ editingRow.task.name }}</strong>
+                    <div class="small">{{ dateLabel(editingRow.date) }} · Смена {{ editingRow.shift.number }} · {{ selectionTitle }}</div>
+                </header>
+                <WorkOrderTaskEditComponent :key="editingRow.task.ID" :agreement-id="route.params.id" :row="editingRow" :refs="refs" :materials="materials" @busy="taskBusy=$event" @cancel="editingRow=null" @saved="taskSaved(editingRow,$event)" />
+            </section>
             <!-- новый код chat: поля применяются только к записям открытой группы -->
             <template v-if="!groupEdit && !distributing && !materialForm && selectedGroup.rows.length > 1">
                 <button type="button" class="btn btn-outline-primary btn-sm mb-2 me-2" :disabled="taskBusy || !!editingRow" @click="startGroupEdit">Изменить всю группу ({{ selectedGroup.rows.length }})</button>
@@ -143,12 +150,11 @@
                 <!-- новый код chat: ссылка открывает исходную книгу на дате выбранной работы -->
                 <!-- новый код chat: SVG-действия с подсказками и доступными названиями -->
                 <!-- новый код chat: действия расположены в одну строку -->
-                <tbody><tr v-for="row in selectedGroup.rows" :key="row.task.ID"><td class="text-nowrap">{{ dateLabel(row.date) }}</td><td>{{ row.shift.number }}</td><td><RouterLink :to="{name:'agreement-work-orders',params:{id:route.params.id},query:{book:route.params.bookId,date:row.date}}" title="Открыть день в книге наряд-заданий">{{ row.task.name }}</RouterLink></td><td class="text-end" :class="{'text-danger':!workQuantity(row.task)}">{{ workQuantity(row.task)?quantityDisplay(workQuantity(row.task),3):'—' }}</td><td>{{ unitName(row.task.unit_id) }}</td><td class="text-end" :class="{'text-danger':hoursMissing(row.task)}">{{ hoursMissing(row.task)?'—':quantityDisplay(row.task.hours_hundredths,2) }}</td><td><div v-for="usage in row.task.materials" :key="usage.ID">{{ materialName(usage.material_id) }} — {{ quantityDisplay(usage.quantity_thousandths) }} {{ materialUnit(usage.material_id) }}</div><span v-if="!row.task.materials?.length">—</span></td><td><div class="d-flex align-items-center gap-2 flex-nowrap"><label class="d-flex gap-1 align-items-center text-nowrap m-0" title="Не учтён"><input type="checkbox" class="form-check-input m-0" aria-label="Не учтён" :checked="row.task.accounted" :disabled="taskBusy||!!editingRow" @change="toggleAccounted(row,$event)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></label><button type="button" class="task-action flex-shrink-0" title="Изменить работу" aria-label="Изменить работу" :disabled="taskBusy||!!editingRow" @click="editingRow=row;taskError=''"><i class="bi bi-pencil" aria-hidden="true"></i></button></div></td></tr></tbody>
+                <tbody><tr v-for="row in selectedGroup.rows" :key="row.task.ID" :class="{'table-primary':editingRow?.task.ID===row.task.ID}"><td class="text-nowrap">{{ dateLabel(row.date) }}</td><td>{{ row.shift.number }}</td><td><RouterLink :to="{name:'agreement-work-orders',params:{id:route.params.id},query:{book:route.params.bookId,date:row.date,task:row.task.ID}}" title="Открыть день в книге наряд-заданий">{{ row.task.name }}</RouterLink></td><td class="text-end" :class="{'text-danger':!workQuantity(row.task)}">{{ workQuantity(row.task)?quantityDisplay(workQuantity(row.task),3):'—' }}</td><td>{{ unitName(row.task.unit_id) }}</td><td class="text-end" :class="{'text-danger':hoursMissing(row.task)}">{{ hoursMissing(row.task)?'—':quantityDisplay(row.task.hours_hundredths,2) }}</td><td><div v-for="usage in row.task.materials" :key="usage.ID">{{ materialName(usage.material_id) }} — {{ quantityDisplay(usage.quantity_thousandths) }} {{ materialUnit(usage.material_id) }}</div><span v-if="!row.task.materials?.length">—</span></td><td><div class="d-flex align-items-center gap-2 flex-nowrap"><label class="d-flex gap-1 align-items-center text-nowrap m-0" title="Не учтён"><input type="checkbox" class="form-check-input m-0" aria-label="Не учтён" :checked="row.task.accounted" :disabled="taskBusy||!!editingRow" @change="toggleAccounted(row,$event)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></label><button type="button" class="task-action flex-shrink-0" title="Изменить работу" aria-label="Изменить работу" :disabled="taskBusy||!!editingRow" @click="editingRow=row;taskError=''"><i class="bi bi-pencil" aria-hidden="true"></i></button></div></td></tr></tbody>
                 <!-- новый код chat: итог объёма хранится в тысячных, как и значения отдельных строк -->
                 <tfoot><tr><th colspan="3">Итого</th><th class="text-end" :class="{'text-danger':selectedGroup.missingQuantity}">{{ quantityDisplay(selectedGroup.quantity,3) }}</th><td>{{ unitName(selectedGroup.unitID) }}</td><th class="text-end" :class="{'text-danger':selectedGroup.missingHours}">{{ quantityDisplay(selectedGroup.hours,2) }}</th><td colspan="2"></td></tr></tfoot>
             </table></div>
             <p v-if="selectedGroup.missingQuantity||selectedGroup.missingHours" class="text-danger mt-2 mb-0">Незаполненные значения приняты за 0. Итоги с пропусками выделены красным.</p>
-            <WorkOrderTaskEditComponent v-if="editingRow" :key="editingRow.task.ID" :agreement-id="route.params.id" :row="editingRow" :refs="refs" :materials="materials" @busy="taskBusy=$event" @cancel="editingRow=null" @saved="taskSaved(editingRow,$event)" /> <!-- новый код chat -->
         </WorkOrderDialog>
     </div>
 </template>
@@ -299,6 +305,10 @@ watch(selectedGroup,()=>{groupEdit.value=null;distributing.value=false;materialF
 // --------- конец нового кода chat
 // --------- новый код chat: адресное сохранение без перезагрузки смены
 const editingRow=ref(null),taskBusy=ref(false),taskError=ref('');
+const editPanel=ref(null);
+watch(editingRow,row=>{
+    if(row){editPanel.value?.focus({preventScroll:true});editPanel.value?.scrollIntoView({block:'start'});}
+},{flush:'post'});
 const closeTaskDialog=()=>{if(taskBusy.value)return;if(editingRow.value&&!confirm('Закрыть окно без сохранения изменений работы?'))return;editingRow.value=null;taskError.value='';selectedGroup.value=null;};
 const taskSaved=(row,data)=>{
     for(const usage of row.task.materials||[]){const material=materials.value.find(m=>m.ID===usage.material_id);if(material)material.balance+=usage.quantity_thousandths;}
@@ -497,6 +507,8 @@ onBeforeUnmount(()=>version++);
 // --------- конец нового кода chat
 </script>
 <style scoped>
+.work-edit-panel {border:1px solid #aac9f5;border-radius:.5rem;scroll-margin-top:.75rem;}
+.work-edit-panel :deep(form) {margin-top:0!important;border:0!important;}
 .material-quantity { max-width:110px; } /* новый код chat */
 /* --------- новый код chat: переключатель режимов и поля периодов в стиле форм договора */
 .export-label { float: none; width: auto; margin-bottom: 6px; font-size: 13px; font-weight: 600; }

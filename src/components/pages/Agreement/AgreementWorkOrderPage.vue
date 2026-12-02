@@ -90,7 +90,7 @@
                             <colgroup><col style="width:30px"><col><col style="width:50px"><col style="width:85px"><col style="width:75px"><col style="width:160px"><col style="width:120px"></colgroup>
                             <thead><tr><th>№</th><th>Наименование работы</th><th class="text-center">Ед.</th><th>Объём</th><th class="text-center">Чел.-ч</th><th class="text-center">Позиция</th><th class="text-center">Блок</th></tr></thead> <!-- новый код chat: отдельная узкая колонка единиц -->
                             <tbody><template v-for="(task,index) in shift.tasks" :key="task.ID">
-                                <tr class="saved-work-row" :class="{'accounted-row':task.accounted}"> <!-- новый код chat -->
+                                <tr :id="'book-task-'+task.ID" class="saved-work-row" :class="{'accounted-row':task.accounted,'linked-task':String(task.ID)===route.query.task}"> <!-- новый код chat -->
                                     <td class="text-secondary text-center">{{ index+1 }}</td>
                                     <td class="saved-work-name">{{ task.name }} <span v-if="task.accounted" class="small ms-1">· Не учтён</span></td> <!-- новый код chat -->
                                     <td class="text-center">{{ task.unit_id ? unitName(task.unit_id) : '—' }}</td> <!-- новый код chat: единица отдельно от объёма -->
@@ -116,6 +116,7 @@
 <script setup>
 // --------- новый код chat: Excel использует существующий авторизованный API
 import WorkOrderImportModal from './WorkOrderImportModal.vue';
+import {nextTick} from 'vue'; // новый код chat: переход к работе после загрузки книги
 const importOpen=ref(false); // новый код chat: только загрузка журнала
 const importSaved=async warning=>{importOpen.value=false;notice.value=warning||'Данные из Excel сохранены.';await loadBook();};
 // --------- конец нового кода chat
@@ -227,6 +228,7 @@ async function openSelectedBook() {
     if (route.query.date !== undefined || (route.query.book !== undefined && route.query.book !== nextBook)) {
         const query = {...route.query, book: nextBook};
         delete query.date;
+        delete query.task;
         // При переходе по ссылке на месяц загрузку запускает наблюдатель маршрута.
         await router.replace({path: route.path, query, hash: route.hash});
         return;
@@ -238,9 +240,16 @@ const created=async b=>{createOpen.value=false;books.value.unshift(b);bookID.val
 const saved=async warning=>{editor.value=null;notice.value=warning||'';await loadBook();};
 const removeShift=async shift=>{if(!confirm('Удалить запись смены, сотрудников и работы? Материалы вернутся на склад.'))return;deleting.value=true;try{await api.delete(`/agreements/${agreementID.value}/work-orders/shifts/${shift.ID}`,{params:{version:shift.version}});await loadBook();}catch(e){error.value=workError(e);}finally{deleting.value=false;}};
 const canLeave=()=>!editor.value||confirm('Покинуть книгу без сохранения открытой формы?');onBeforeRouteLeave(canLeave);onBeforeRouteUpdate(canLeave);
-watch(()=>route.fullPath,()=>{importOpen.value=false;editor.value=null;book.value=null;dayID.value=0;bookID.value=0;createOpen.value=false;referencesOpen.value=false;notice.value='';load();},{immediate:true});onBeforeUnmount(()=>version++); // новый код chat: закрываем импорт при смене договора
+watch(()=>route.fullPath,async path=>{
+    importOpen.value=false;editor.value=null;book.value=null;dayID.value=0;bookID.value=0;createOpen.value=false;referencesOpen.value=false;notice.value='';workSearch.value='';
+    await load();
+    await nextTick();
+    if(route.fullPath===path && route.query.task)document.getElementById('book-task-'+route.query.task)?.scrollIntoView({block:'center'});
+},{immediate:true});onBeforeUnmount(()=>version++);
 </script>
 <style scoped>
+.saved-works-table .linked-task>td {background:#e2efff;box-shadow:inset 0 1px #93baf0,inset 0 -1px #93baf0;}
+.saved-works-table .linked-task>td:first-child {border-left:3px solid #0d6efd;}
 /* --------- новый код chat: сводка часов в стиле карточек смен и статистики расходов */
 .month-hours-title { margin: 0; font-size: 14px; font-weight: 600; }
 .month-hours-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr)); gap: 8px; padding: 0 12px 12px; }
