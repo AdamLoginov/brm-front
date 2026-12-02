@@ -290,7 +290,9 @@ async function saveGroupUsage(fields,plan=[]){
             }
         });
         for(const shift of shifts)shift.version++;
-        selectedGroup.value=null;
+        // новый код chat: после распределения возвращаемся к обновлённой группе.
+        materialForm.value=null;
+        selectedGroup.value=fields.accounted ? null : groupedRows.value.find(item=>item.key===group.key);
     }catch(e){taskError.value=workError(e);}finally{taskBusy.value=false;}
 }
 watch(selectedGroup,()=>{groupEdit.value=null;distributing.value=false;materialForm.value=null;});
