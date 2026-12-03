@@ -108,6 +108,7 @@ const routes = [
       },
       // --------- конец нового кода chat
       { path: 'warehouse', name: 'agreement-warehouse', component: () => import('../components/pages/Agreement/AgreementWarehousePage.vue') }, // новый код chat
+      { path: 'documents', name: 'agreement-documents', component: () => import('../components/pages/Agreement/AgreementDocumentsPage.vue') }, // новый код chat
       { path: 'contacts', name: 'agreement-contacts', component: () => import('../components/pages/Agreement/AgreementContactsPage.vue') }, // новый код chat: контакты в панели договора
       { path: '', redirect: to => ({name: 'agreement-salary-accruals', params: {id: to.params.id}}) },
       { path: 'timesheet', name: 'agreement-timesheet-detail', component: AgreementEmployee }, // новый код chat: табель внутри общей оболочки
