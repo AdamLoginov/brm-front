@@ -75,7 +75,7 @@ const groups = [
     { name: 'agreements', label: 'Договоры', icon: 'bi-building' },
     { name: 'employee-cards', label: 'Сотрудники', icon: 'bi-people' },
     { name: 'mtr', label: 'МТР', icon: 'bi-tools' }, // новый код chat: общий список инструментов
-    { name: 'suplers', label: 'Поставщики', icon: 'bi-box-seam', disabled: true }, // новый код chat: временная блокировка
+    { name: 'suplers', label: 'Поставщики', icon: 'bi-box-seam' }, // новый код chat: ссылка на список поставщиков
   ] },
   { label: 'Общение', items: [
     { name: 'dialogs', label: 'Сообщения', icon: 'bi-chat-left-text', disabled: true }, // новый код chat: временная блокировка
