@@ -21,7 +21,8 @@
             </div>
             <div v-if="!items.length && loading" class="activity-empty" role="status">Загружаем журнал…</div>
             <div v-else-if="!items.length && !error" class="activity-empty">Записей не найдено.</div>
-            <div v-if="items.length" class="table-responsive">
+            <!-- новый код chat: таблица прокручивается вместе со страницей -->
+            <div v-if="items.length">
                 <table class="table align-middle mb-0 activity-table">
                     <caption class="visually-hidden">Последние действия пользователей</caption>
                     <thead><tr><th scope="col">№</th><th scope="col">Дата и время</th><th scope="col">Пользователь</th><th scope="col">Действие</th><th scope="col">Что изменилось</th><th scope="col"><span class="visually-hidden">Подробности</span></th></tr></thead>
@@ -136,7 +137,7 @@ onBeforeUnmount(() => activeRequest?.abort());
 .activity-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
 .activity-header h1 { margin: 0; font-size: 24px; font-weight: 650; }
 .activity-page .btn { font-size: 13px; border-radius: 7px; }
-.activity-panel { overflow: hidden; border: 1px solid #e2e7ef; border-radius: 12px; background: #fff; }
+.activity-panel { border: 1px solid #e2e7ef; border-radius: 12px; background: #fff; }
 .activity-table { color: #212529; font-size: 13px; }
 .activity-table th, .activity-table td { padding: 9px 14px; border-color: #e9edf3; }
 .activity-table th { background: #f8fafc; color: #536279; font-size: 12px; font-weight: 600; white-space: nowrap; }

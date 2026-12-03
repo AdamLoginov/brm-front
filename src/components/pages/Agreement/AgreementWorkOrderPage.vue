@@ -41,7 +41,7 @@
         <!-- новый код chat: поиск по работам всей месячной книги -->
         <div class="mt-3"><label for="work-book-search" class="form-label">Поиск работы по всей книге</label><input id="work-book-search" v-model="workSearch" :disabled="!!editor" type="search" class="form-control form-control-sm" placeholder="Наименование работы"></div>
         <div v-if="workSearch.trim()" class="border rounded-3 mt-2 overflow-auto" style="max-height:320px">
-            <table class="table table-sm mb-0"><thead><tr><th>Дата</th><th>Цех / смена</th><th>Работа</th></tr></thead><tbody><tr v-for="result in searchResults" :key="result.task.ID" :class="{'accounted-row':result.task.accounted}"><td>{{ result.date.split('-').reverse().join('.') }}</td><td>{{ shopName(result.shift.workshop_id) }} / {{ result.shift.number }}</td><td><button type="button" class="btn btn-link btn-sm p-0 text-start" :disabled="!!editor" @click="dayID=result.shift.day_id;workSearch=''">{{ result.task.name }}</button></td></tr><tr v-if="!searchResults.length"><td colspan="3">Совпадений нет.</td></tr></tbody></table>
+            <table class="table table-sm mb-0"><thead><tr><th>Дата</th><th>Цех / смена</th><th>Работа</th></tr></thead><tbody><tr v-for="result in searchResults" :key="result.task.ID" :class="{'accounted-row':result.task.accounted}"><td>{{ result.date.split('-').reverse().join('.') }}</td><td>{{ shopName(result.shift.workshop_id) }} / {{ result.shift.number }}</td><td><button type="button" class="btn btn-link btn-sm p-0 text-start" :disabled="!!editor" @click="openSearchResult(result)">{{ result.task.name }}</button></td></tr><tr v-if="!searchResults.length"><td colspan="3">Совпадений нет.</td></tr></tbody></table>
         </div>
         <!-- --------- новый код chat: шаблон, выгрузка и импорт выбранного месяца -->
         <div class="d-flex flex-wrap gap-2 mt-3">
@@ -90,7 +90,7 @@
                             <colgroup><col style="width:30px"><col><col style="width:50px"><col style="width:85px"><col style="width:75px"><col style="width:160px"><col style="width:120px"></colgroup>
                             <thead><tr><th>№</th><th>Наименование работы</th><th class="text-center">Ед.</th><th>Объём</th><th class="text-center">Чел.-ч</th><th class="text-center">Позиция</th><th class="text-center">Блок</th></tr></thead> <!-- новый код chat: отдельная узкая колонка единиц -->
                             <tbody><template v-for="(task,index) in shift.tasks" :key="task.ID">
-                                <tr :id="'book-task-'+task.ID" class="saved-work-row" :class="{'accounted-row':task.accounted,'linked-task':String(task.ID)===route.query.task}"> <!-- новый код chat -->
+                                <tr :id="'book-task-'+task.ID" class="saved-work-row" :class="{'accounted-row':task.accounted,'linked-task':String(task.ID)===linkedTaskID}"> <!-- новый код chat -->
                                     <td class="text-secondary text-center">{{ index+1 }}</td>
                                     <td class="saved-work-name">{{ task.name }} <span v-if="task.accounted" class="small ms-1">· Не учтён</span></td> <!-- новый код chat -->
                                     <td class="text-center">{{ task.unit_id ? unitName(task.unit_id) : '—' }}</td> <!-- новый код chat: единица отдельно от объёма -->
@@ -128,6 +128,18 @@ const route=useRoute(),agreementID=computed(()=>String(route.params.id));const r
 const bookLabel=b=>new Date(b.year,b.month-1,1).toLocaleDateString('ru-RU',{month:'long',year:'numeric'});
 // --------- новый код chat: поиск не ограничивается открытым днём
 const workSearch=ref('');
+// новый код chat: поиск и ссылки из ведомости используют одну подсветку и прокрутку.
+const linkedTaskID = ref('');
+function scrollToLinkedTask(){
+    if(linkedTaskID.value) document.getElementById('book-task-'+linkedTaskID.value)?.scrollIntoView({block:'center'});
+}
+async function openSearchResult(result){
+    dayID.value = result.shift.day_id;
+    linkedTaskID.value = String(result.task.ID);
+    workSearch.value = '';
+    await nextTick();
+    scrollToLinkedTask();
+}
 const searchResults=computed(()=>{
     const query=workSearch.value.trim().toLocaleLowerCase('ru-RU');
     if(!query)return [];
@@ -241,10 +253,11 @@ const saved=async warning=>{editor.value=null;notice.value=warning||'';await loa
 const removeShift=async shift=>{if(!confirm('Удалить запись смены, сотрудников и работы? Материалы вернутся на склад.'))return;deleting.value=true;try{await api.delete(`/agreements/${agreementID.value}/work-orders/shifts/${shift.ID}`,{params:{version:shift.version}});await loadBook();}catch(e){error.value=workError(e);}finally{deleting.value=false;}};
 const canLeave=()=>!editor.value||confirm('Покинуть книгу без сохранения открытой формы?');onBeforeRouteLeave(canLeave);onBeforeRouteUpdate(canLeave);
 watch(()=>route.fullPath,async path=>{
+    linkedTaskID.value = String(route.query.task || '');
     importOpen.value=false;editor.value=null;book.value=null;dayID.value=0;bookID.value=0;createOpen.value=false;referencesOpen.value=false;notice.value='';workSearch.value='';
     await load();
     await nextTick();
-    if(route.fullPath===path && route.query.task)document.getElementById('book-task-'+route.query.task)?.scrollIntoView({block:'center'});
+    if(route.fullPath===path)scrollToLinkedTask();
 },{immediate:true});onBeforeUnmount(()=>version++);
 </script>
 <style scoped>
