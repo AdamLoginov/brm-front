@@ -2,7 +2,7 @@
 <template><div class="warehouse-page">
     <header class="d-flex flex-wrap gap-2 align-items-center mb-3"><h2 class="fs-5 me-auto mb-0">Склад договора</h2><button class="btn btn-outline-secondary btn-sm" @click="referenceOpen=true">Цеха и единицы</button><button class="btn btn-primary btn-sm" @click="materialForm={material:null}">Добавить материал</button></header>
     <div v-if="error" class="alert alert-danger">{{ error }} <button class="btn btn-link btn-sm" @click="load">Повторить</button></div>
-    <div class="row g-2 border rounded-3 p-3 bg-white mx-0 mb-3"><div class="col-md-5"><label class="form-label">Поиск материала</label><input v-model="search" type="search" class="form-control form-control-sm" placeholder="Наименование"></div><div class="col-md-4"><label class="form-label">Цех</label><select v-model="shop" class="form-select form-select-sm"><option :value="0">Все цеха</option><option v-for="s in refs.workshops" :key="s.ID" :value="s.ID">{{ s.name }}</option></select></div><div class="col-md-3"><label class="form-label">Наличие</label><select v-model="availability" class="form-select form-select-sm"><option value="">Все материалы</option><option value="available">В наличии</option><option value="empty">Закончились / нет остатка</option></select></div></div>
+    <div class="row g-2 border rounded-3 p-3 bg-white mx-0 mb-3"><div class="col-md-5"><label class="form-label">Поиск материала</label><input v-model="search" type="search" class="form-control form-control-sm" placeholder="Наименование или номенклатурный номер"></div><div class="col-md-4"><label class="form-label">Цех</label><select v-model="shop" class="form-select form-select-sm"><option :value="0">Все цеха</option><option v-for="s in refs.workshops" :key="s.ID" :value="s.ID">{{ s.name }}</option></select></div><div class="col-md-3"><label class="form-label">Наличие</label><select v-model="availability" class="form-select form-select-sm"><option value="">Все материалы</option><option value="available">В наличии</option><option value="empty">Закончились / нет остатка</option></select></div></div>
     <div v-if="loading" class="text-secondary p-3">Загрузка…</div>
     <div v-else class="border rounded-3 bg-white table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>№</th><th>Материал</th>
         <th>Номенклатура</th> <!-- новый код chat: номер материала -->
@@ -21,7 +21,15 @@ import {ref,computed,watch,onBeforeUnmount} from 'vue';import {useRoute} from 'v
 import {formatMoneyInput, moneyInputFromKopecks} from '../../../utils/moneyInput'; // новый код chat
 const route=useRoute(),agreementID=computed(()=>String(route.params.id));const refs=ref(emptyWorkReferences()),materials=ref([]),search=ref(''),shop=ref(0),availability=ref(''),error=ref(''),loading=ref(false),busy=ref(false),referenceOpen=ref(false),materialForm=ref(null),receiptForm=ref(null),history=ref(null);let version=0;
 const shopName=id=>refs.value.workshops.find(s=>s.ID===id)?.name||'—';const unitName=id=>refs.value.units.find(u=>u.ID===id)?.name||'';
-const filtered=computed(()=>materials.value.filter(m=>(!shop.value||m.workshop_id===shop.value)&&m.name.toLocaleLowerCase('ru').includes(search.value.trim().toLocaleLowerCase('ru'))&&(!availability.value||(availability.value==='available'?m.balance>0:m.balance===0))));
+// новый код chat: поиск по названию и номенклатурному номеру материала
+const filtered=computed(()=>{
+    const query=search.value.trim().toLocaleLowerCase('ru');
+    return materials.value.filter(m=>
+        (!shop.value || m.workshop_id===shop.value) &&
+        [m.name,m.nomenclature_number].some(value=>(value || '').toLocaleLowerCase('ru').includes(query)) &&
+        (!availability.value || (availability.value==='available' ? m.balance>0 : m.balance===0))
+    );
+});
 const load=async()=>{const v=++version,id=agreementID.value;loading.value=true;error.value='';try{const [r,m]=await Promise.all([api.get(`/agreements/${id}/work-references`),api.get(`/agreements/${id}/warehouse`)]);if(v!==version)return;refs.value=r.data;materials.value=m.data;}catch(e){if(v===version)error.value=workError(e);}finally{if(v===version)loading.value=false;}};
 const editReceipt=(receipt,remove)=>{receiptForm.value={material:history.value,receipt,remove};history.value=null;};
 const remove=async m=>{if(busy.value)return;busy.value=true;try{const {data}=await api.get(`/agreements/${agreementID.value}/warehouse/${m.ID}/history`);if(!confirm(`Удалить «${m.name}» в цехе «${shopName(m.workshop_id)}»? Будут удалены ${data.receipts.length} поступлений и ${data.usages.length} строк использования во всех месяцах. Работы сохранятся.`))return;await api.delete(`/agreements/${agreementID.value}/warehouse/${m.ID}`);await load();}catch(e){error.value=workError(e);}finally{busy.value=false;}};
