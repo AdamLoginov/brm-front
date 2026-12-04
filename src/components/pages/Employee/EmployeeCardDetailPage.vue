@@ -143,7 +143,10 @@
                   <td data-label="Файл"><a :href="documentFileUrl(document.ID)" :title="document.file_name" :aria-label="'Открыть файл: ' + document.file_name" target="_blank" rel="noopener" class="employee-file-link" @click.prevent="openDocument(document)"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>{{ document.file_name }}</span></a></td>
                   <!-- новый код chat: короткая дата только для мобильной строки документа -->
                   <td class="text-nowrap text-secondary" data-label="Добавлен" :title="displayDate(document.CreatedAt)"><span class="document-date-desktop">{{ displayDate(document.CreatedAt) }}</span><span class="document-date-mobile">{{ displayDate(document.CreatedAt).replace(/\.(\d{2})(\d{2})$/, '.$2') }}</span></td>
-                  <td class="text-end"><button type="button" class="btn btn-outline-danger btn-sm" :disabled="deletingID !== null" :aria-label="'Удалить документ ' + document.file_name" title="Удалить документ" @click="deleteEmployeeCardDocumentHandler(document.ID)"><span v-if="deletingID === document.ID" class="spinner-border spinner-border-sm" aria-hidden="true"></span><i v-else class="bi bi-trash" aria-hidden="true"></i></button></td>
+                  <td class="text-end text-nowrap">
+                    <!-- новый код chat: изменение категории загруженного файла -->
+                    <button class="btn btn-outline-primary btn-sm me-1" type="button" :disabled="deletingID !== null" :aria-label="'Изменить категорию: '+document.file_name" title="Изменить категорию" @click="editCategory(document)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                    <button type="button" class="btn btn-outline-danger btn-sm" :disabled="deletingID !== null" :aria-label="'Удалить документ ' + document.file_name" title="Удалить документ" @click="deleteEmployeeCardDocumentHandler(document.ID)"><span v-if="deletingID === document.ID" class="spinner-border spinner-border-sm" aria-hidden="true"></span><i v-else class="bi bi-trash" aria-hidden="true"></i></button></td>
                 </tr></tbody>
               </table>
             </div>
@@ -156,12 +159,26 @@
   </div>
   <!-- --------- конец нового кода chat -->
   <div v-if="copyMessage" class="copy-feedback" :class="{ 'text-danger': copyFailed }" role="status" aria-live="polite">{{ copyMessage }}</div> <!-- новый код chat: уведомление снизу -->
+  <WorkOrderDialog v-if="editedDocument" compact title="Изменить категорию документа" :subtitle="editedDocument.file_name" :busy="savingCategory" @close="editedDocument=null">
+    <label class="form-label w-100">Категория
+      <select v-model="selectedCategory" class="form-select form-select-sm" :disabled="savingCategory || !categories.length">
+        <option :value="0" disabled>Выберите категорию</option>
+        <optgroup v-for="[group,items] in categoryGroups" :key="group" :label="group">
+          <option v-for="category in items" :key="category.ID" :value="category.ID">{{ category.category_name }}</option>
+        </optgroup>
+      </select>
+    </label>
+    <p v-if="categoryError" class="alert alert-danger mt-2 mb-0" role="alert">{{ categoryError }}</p>
+    <template #footer><button class="btn btn-outline-secondary btn-sm" :disabled="savingCategory" @click="editedDocument=null">Отмена</button>
+      <button class="btn btn-primary btn-sm" :disabled="savingCategory || !categories.length || !selectedCategory || selectedCategory===editedDocument.category_employee_document_id" @click="saveCategory">Сохранить</button></template>
+  </WorkOrderDialog>
 </template>
 
 <script setup>
 // --------- новый код chat: представление данных и состояния карточки
 import { useRoute } from 'vue-router';
 import api from '../../../api';
+import WorkOrderDialog from '../Agreement/WorkOrderDialog.vue'; // новый код chat
 import { documentFileUrl, ensureFileAccess, openDocumentFile } from '../../../utils/fileAccess';
 import { computed, onMounted, onBeforeUnmount, ref } from 'vue'; // новый код chat
 // --------- новый код chat: копирование контактов с уведомлением, включая локальный HTTP
@@ -204,6 +221,40 @@ const avatarUrl = ref(null);
 const loading = ref(true);
 const errorMessage = ref('');
 const deletingID = ref(null);
+// новый код chat: выбор категории и обновление групп и фотографии в открытой карточке.
+const editedDocument=ref(null), categories=ref([]), selectedCategory=ref(0), savingCategory=ref(false), categoryError=ref('');
+const categoryGroups=computed(()=>{
+  const groups=new Map();
+  for(const category of categories.value){
+    const name=category.group?.name || 'Без группы';
+    if(!groups.has(name))groups.set(name,[]);
+    groups.get(name).push(category);
+  }
+  return groups;
+});
+async function editCategory(doc){
+  editedDocument.value=doc;
+  selectedCategory.value=doc.category_document_card?.ID || 0;
+  categories.value=[];categoryError.value='';
+  try{
+    const {data}=await api.get('/employeescard/document/category');
+    if(editedDocument.value!==doc)return;
+    categories.value=data.sort((a,b)=>(a.group?.priority ?? Infinity)-(b.group?.priority ?? Infinity) || a.category_name.localeCompare(b.category_name,'ru'));
+  }catch{if(editedDocument.value===doc)categoryError.value='Не удалось загрузить категории.';}
+}
+async function saveCategory(){
+  const doc=editedDocument.value,category=categories.value.find(c=>c.ID===selectedCategory.value);
+  if(!category || savingCategory.value)return;
+  savingCategory.value=true;categoryError.value='';
+  try{
+    await api.put('/employeescard/document/reclassify/'+doc.ID,{category_employee_document_id:category.ID});
+    doc.category_employee_document_id=category.ID;
+    doc.category_document_card=category;
+    editedDocument.value=null;
+    await getAvatarHandler();
+  }catch(e){categoryError.value=typeof e.response?.data==='string'?e.response.data.trim():'Не удалось сохранить категорию.';}
+  finally{savingCategory.value=false;}
+}
 const documents = computed(() => employeeCard.value?.employee_documents || []);
 // --------- новый код chat: надкатегории по приоритету, без группы в конце
 const documentGroups = computed(() => {

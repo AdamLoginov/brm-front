@@ -6,7 +6,7 @@
         <div class="nav nav-tabs" role="group" aria-label="Виды документов">
             <button v-for="tab in tabs" :key="tab" type="button" class="nav-link"
                 :class="{active: selected === tab, 'ms-auto': tab === 'Подписанты'}" :aria-pressed="selected === tab"
-                @click="selected = tab">{{ tab }}</button>
+                @click="selectTab(tab)">{{ tab }}</button>
         </div>
         <section :key="selected" :aria-label="selected">
             <WorkStatementDocuments v-if="selected === tabs[0]" :key="$route.params.id" :agreement-id="$route.params.id" />
@@ -18,7 +18,8 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref,watch } from 'vue';
+import {useRoute,useRouter} from 'vue-router';
 import WorkStatementDocuments from './WorkStatementDocuments.vue'; // новый код chat
 import WorkStatementSigners from './WorkStatementSigners.vue'; // новый код chat
 import CompletedWorkActs from './CompletedWorkActs.vue'; // новый код chat
@@ -26,4 +27,16 @@ import ActSignerSettings from './ActSignerSettings.vue';
 
 const tabs = ['Ведомости объёмов работ', 'Акты выполненных работ', 'Акт приёма-передачи выполненных работ', 'Подписанты', 'Подписанты актов выполненных работ'];
 const selected = ref(tabs[0]);
+// новый код chat: прямой возврат на вкладку актов
+const route=useRoute(),router=useRouter();
+watch(()=>route.query.tab,value=>{
+    if(value==='acts')selected.value=tabs[1];
+    else if(selected.value===tabs[1])selected.value=tabs[0];
+},{immediate:true});
+function selectTab(tab){
+    selected.value=tab;
+    if(tab===tabs[1] || route.query.tab==='acts'){
+        router.replace({query:{...route.query,tab:tab===tabs[1]?'acts':undefined}});
+    }
+}
 </script>

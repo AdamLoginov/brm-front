@@ -78,7 +78,7 @@
                             </div>
                             <div>
                                 <label class="editor-label" for="task-edit-due">Срок включительно</label>
-                                <input id="task-edit-due" v-model="formDataChange.due_date" type="date" max="9999-12-31" class="form-control form-control-sm" :disabled="taskBusy">
+                                <input id="task-edit-due" v-model="formDataChange.due_date" type="date" :min="minimumDueDate" max="9999-12-31" class="form-control form-control-sm" :disabled="taskBusy">
                             </div>
                             <div>
                                 <label class="editor-label" for="task-priority">Приоритет</label>
@@ -227,6 +227,12 @@ const taskTodayDate = () => {
     return value('year') + '-' + value('month') + '-' + value('day');
 };
 const taskToday = ref(taskTodayDate());
+// новый код chat: прежний просроченный срок допустим, пока его не изменили.
+const originalDueDate = ref('');
+const minimumDueDate = computed(() => {
+    const original = originalDueDate.value;
+    return original && original < taskToday.value && original === formDataChange.due_date ? original : taskToday.value;
+});
 // новый код chat: следующий календарный день относительно московской даты
 const taskTomorrow = computed(() => {
     const date = new Date(taskToday.value + 'T00:00:00Z');
@@ -316,6 +322,7 @@ const runTaskAction = async action => {
 const updateSuccessTaskHanlder = id => runTaskAction(() => api.post(`/task/success/${id}`));
 // новый код chat: единое окно создания и редактирования
 const openNewTask = () => {
+    originalDueDate.value = '';
     Object.assign(formDataChange, { ID: 0, due_date: '', message: '', assignee_ids: [], priority: 10, status: false });
     existingFiles.value = [];
     removedFiles.value = [];
@@ -342,6 +349,7 @@ const fillFormDataChange = (id) =>{
     pendingFiles.value = [];
     taskError.value = '';
     formDataChange.ID = task.ID
+    originalDueDate.value = task.due_date || '';
     formDataChange.due_date = task.due_date || '' // новый код chat
     formDataChange.message = task.message
     formDataChange.assignee_ids = taskAssignees(task).map(user => user.ID) // новый код chat

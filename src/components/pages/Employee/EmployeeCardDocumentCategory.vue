@@ -41,9 +41,20 @@
                         <ul v-else-if="categories.length" class="category-list">
                             <li v-for="(category,index) in categories" :key="category.ID" class="category-list-row category-item">
                                 <span class="text-secondary category-number">{{ index + 1 }}</span>
-                                <span class="category-name">{{ category.category_name }}</span>
+                                <!-- новый код chat: переименование в строке выбранной категории -->
+                                <form v-if="renamingID===category.ID" class="category-rename" @submit.prevent="rename(category)">
+                                    <input v-model="renameText" v-focus-rename aria-label="Новое название категории" required class="form-control form-control-sm" :disabled="busy" @keydown.esc.stop="!busy && (renamingID=null)">
+                                    <div class="d-flex flex-wrap gap-1 mt-1">
+                                        <button class="btn btn-primary btn-sm" :disabled="busy || !renameText.trim()">Сохранить</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="renamingID=null">Отмена</button>
+                                    </div>
+                                </form>
+                                <span v-else class="category-name">{{ category.category_name }}</span>
                                 <select class="form-select form-select-sm category-group-select" :class="{'category-group-empty': !category.group_id}" :value="category.group_id || ''" :aria-label="'Надкатегория для ' + category.category_name" :disabled="busy || loading" @change="assignGroup(category,$event)"><option value="">Без группы</option><option v-for="group in groups" :key="group.ID" :value="group.ID">{{ group.name }}</option></select> <!-- новый код chat: подсветка категории без группы -->
-                                <button type="button" class="btn btn-sm text-danger" :disabled="busy" :aria-label="'Удалить ' + category.category_name" title="Удалить" @click="remove(category)"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                <div class="category-actions">
+                                    <button type="button" class="btn btn-sm text-primary" :disabled="busy" :aria-label="'Переименовать ' + category.category_name" title="Переименовать" @click="startRename(category)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                                    <button type="button" class="btn btn-sm text-danger" :disabled="busy" :aria-label="'Удалить ' + category.category_name" title="Удалить" @click="remove(category)"><i class="bi bi-trash" aria-hidden="true"></i></button>
+                                </div>
                             </li>
                         </ul>
                         <div v-else-if="!error" class="category-empty">Категорий пока нет.</div>
@@ -67,6 +78,27 @@ import api from '../../../api';
 const emit = defineEmits(['changed', 'created']);
 const modalElement = ref(null), categories = ref([]), name = ref('');
 const busy = ref(false), loading = ref(false), error = ref('');
+// новый код chat: после сохранения обновляем и селект в форме загрузки.
+const renamingID=ref(null),renameText=ref('');
+const vFocusRename={mounted:element=>element.focus()};
+function startRename(category){
+    renameText.value=category.category_name;
+    renamingID.value=category.ID;
+    error.value='';
+}
+async function rename(category){
+    const categoryName=renameText.value.trim();
+    if(busy.value || !categoryName)return;
+    busy.value=true;error.value='';
+    try{
+        await api.put('/employeescard/document/category/'+category.ID+'/name',{category_name:categoryName});
+        if(disposed)return;
+        categories.value=sortCategories(categories.value.map(item=>item.ID===category.ID?{...item,category_name:categoryName}:item));
+        emit('changed',categories.value);
+        renamingID.value=null;
+    }catch(err){if(!disposed)error.value=errorText(err);}
+    finally{busy.value=false;}
+}
 // --------- новый код chat: изменение справочника и привязки категорий
 const groups = ref([]), groupName = ref(''), groupPriority = ref(1), editingGroup = ref(null), newGroupID = ref(null);
 const resetGroup = () => { editingGroup.value = null; groupName.value = ''; groupPriority.value = Math.max(0,...groups.value.map(item => item.priority)) + 1; };
@@ -125,6 +157,7 @@ const errorText = err => typeof err.response?.data === 'string' ? err.response.d
 const open = async () => {
     if (busy.value) return;
     const version = ++requestVersion;
+    renamingID.value=null;
     name.value = ''; error.value = ''; loading.value = true;
     modal ||= new Modal(modalElement.value, {backdrop:'static', keyboard:false});
     modal.show();
@@ -196,7 +229,7 @@ onBeforeUnmount(() => {disposed = true; requestVersion++; modal?.hide(); modal?.
 /* новый код chat: отсутствие надкатегории выделено красным, выбор остаётся необязательным */
 .category-group-empty {border-color:var(--bs-danger);background-color:var(--bs-danger-bg-subtle);color:var(--bs-danger-text-emphasis);}
 .category-group-empty:focus {border-color:var(--bs-danger);box-shadow:0 0 0 .2rem rgba(var(--bs-danger-rgb),.15);}
-.category-item > button {grid-column:3;grid-row:1 / 3;align-self:center;} /* новый код chat: стандартные отступы btn-sm */
+.category-actions {grid-column:3;grid-row:1 / 3;display:flex;flex-direction:column;align-self:center;}
 .category-empty {color:var(--bs-secondary-color);font-size:13px;padding:14px 0;text-align:center;}
 @media(max-width:767px) {.category-workspace {grid-template-columns:1fr;}.modal-body {padding:12px;}.category-panel {padding:12px;}}
 /* --------- конец нового кода chat */

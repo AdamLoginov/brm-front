@@ -22,8 +22,6 @@ import EstimateDetailPage from '../components/pages/EstimateDetailPage.vue'
 
 import SuplersPage from '../components/pages/SuplersPage.vue'
 import SupplierDetailPage from '../components/pages/SupplierDetailPage.vue'
-import SuplerCreatePage from '../components/pages/SuplerCreatePage.vue'
-import ManagerCardCreatePage from '../components/pages/ManagerCardCreatePage.vue'
 
 // Заказы
 import OrdersPage from '../components/pages/OrdersPage.vue'
@@ -109,6 +107,8 @@ const routes = [
       // --------- конец нового кода chat
       { path: 'warehouse', name: 'agreement-warehouse', component: () => import('../components/pages/Agreement/AgreementWarehousePage.vue') }, // новый код chat
       { path: 'documents', name: 'agreement-documents', component: () => import('../components/pages/Agreement/AgreementDocumentsPage.vue') }, // новый код chat
+      { path: 'documents/acts/:actId', name: 'agreement-completed-act', component: () => import('../components/pages/Agreement/CompletedWorkActPage.vue') }, // новый код chat
+      { path: 'documents/statements/:documentId', name: 'agreement-statement', component: () => import('../components/pages/Agreement/WorkStatementDocumentPage.vue') }, // новый код chat
       { path: 'contacts', name: 'agreement-contacts', component: () => import('../components/pages/Agreement/AgreementContactsPage.vue') }, // новый код chat: контакты в панели договора
       { path: '', redirect: to => ({name: 'agreement-salary-accruals', params: {id: to.params.id}}) },
       { path: 'timesheet', name: 'agreement-timesheet-detail', component: AgreementEmployee }, // новый код chat: табель внутри общей оболочки
@@ -172,9 +172,9 @@ const routes = [
 
 
   { path: '/suppliers/detail/:id', name: 'supplier-detail', component: SupplierDetailPage, meta:{requiresAuth: true} },
-  { path: '/suppliers/detail/:id/createmanager', name: 'create-manager', component: ManagerCardCreatePage, meta:{requiresAuth: true} },
+  { path: '/suppliers/detail/:id/createmanager', name: 'create-manager', redirect: to => ({name:'supplier-detail', params:{id:to.params.id}, query:{...to.query,manager:'new'}}) }, // новый код chat: прежний адрес открывает форму на странице компании
   { path: '/suplers', name: 'suplers', component: SuplersPage, meta:{requiresAuth: true} },
-  { path: '/suplers/create', name: 'suplerCreate', component: SuplerCreatePage, meta:{requiresAuth: true} },
+  { path: '/suplers/create', name: 'suplerCreate', redirect: to => ({name:'suplers', query:{...to.query, create:'1'}}) }, // новый код chat: прежняя ссылка открывает модальное окно
   
   //Инструменты
   // --------- новый код chat: общие оболочки с постоянной панелью переключения

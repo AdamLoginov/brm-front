@@ -6,7 +6,10 @@
                 <div class="modal-content rounded-3">
                     <div class="modal-header">
                         <div>
-                            <h2 :id="titleID" class="modal-title fs-6"><i v-if="icon" :class="['bi',icon,'text-primary','me-2']" aria-hidden="true"></i>{{ title }}</h2>
+                            <!-- новый код chat: индивидуальная иконка заголовка -->
+                            <h2 :id="titleID" class="modal-title fs-6" :class="{ 'd-flex align-items-center gap-2': $slots.icon }">
+                                <slot name="icon"><i v-if="icon" :class="['bi',icon,'text-primary','me-2']" aria-hidden="true"></i></slot>{{ title }}
+                            </h2>
                             <div v-if="subtitle" class="small text-secondary mt-1">{{ subtitle }}</div>
                         </div>
                         <button type="button" class="btn-close" :disabled="busy" aria-label="Закрыть" @click="$emit('close')"></button>
