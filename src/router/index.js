@@ -107,6 +107,7 @@ const routes = [
       // --------- конец нового кода chat
       { path: 'warehouse', name: 'agreement-warehouse', component: () => import('../components/pages/Agreement/AgreementWarehousePage.vue') }, // новый код chat
       { path: 'documents', name: 'agreement-documents', component: () => import('../components/pages/Agreement/AgreementDocumentsPage.vue') }, // новый код chat
+      { path: 'documents/transfers/:transferId', name: 'agreement-transfer', component: () => import('../components/pages/Agreement/TransferActs.vue') }, // новый код chat
       { path: 'documents/acts/:actId', name: 'agreement-completed-act', component: () => import('../components/pages/Agreement/CompletedWorkActPage.vue') }, // новый код chat
       { path: 'documents/statements/:documentId', name: 'agreement-statement', component: () => import('../components/pages/Agreement/WorkStatementDocumentPage.vue') }, // новый код chat
       { path: 'contacts', name: 'agreement-contacts', component: () => import('../components/pages/Agreement/AgreementContactsPage.vue') }, // новый код chat: контакты в панели договора

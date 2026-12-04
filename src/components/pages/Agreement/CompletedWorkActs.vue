@@ -15,17 +15,18 @@
         <section class="border rounded-3 mt-3 overflow-hidden">
             <div v-if="!filtered.length" class="p-4 text-secondary">{{ busy ? 'Загрузка…' : items.length ? 'Акты не найдены.' : 'Сохранённых актов пока нет.' }}</div>
             <div v-else class="table-responsive"><table class="table align-middle mb-0">
-                <thead><tr><th>№ акта</th><th>Объект</th><th>Дата</th><th>Месяц</th><th class="text-end">Ведомостей</th><th class="text-end">Чел.-ч</th><th class="text-end">Всего по акту, ₽</th><th><span class="visually-hidden">Действия</span></th></tr></thead>
+                <thead><tr><th>№ акта</th><th>Объект</th><th>Дата</th><th>Месяц</th><th class="text-end">Ведомостей</th><th class="text-end">Чел.-ч</th><th class="text-end">Всего по акту, ₽</th><th>Акт передачи</th><th><span class="visually-hidden">Действия</span></th></tr></thead>
                 <tbody><tr v-for="item in filtered" :key="item.id">
                     <td><RouterLink class="fw-semibold" :to="{name:'agreement-completed-act',params:{id:agreementId,actId:item.id},query:filters}">{{ item.number }}</RouterLink></td>
                     <td>{{ item.object || '—' }}</td><td>{{ item.date?.split('-').reverse().join('.') }}</td><td>{{ month(item.period) }}</td>
                     <td class="text-end">{{ item.documents }}</td><td class="text-end">{{ (item.hours/100).toLocaleString('ru-RU') }}</td>
                     <td class="text-end text-nowrap">{{ (item.labor/100).toLocaleString('ru-RU',{minimumFractionDigits:2}) }}</td>
+                    <td><RouterLink v-if="item.transfer_id" :to="{name:'agreement-transfer',params:{id:agreementId,transferId:item.transfer_id}}">№ {{ item.transfer_number }} от {{ item.transfer_date.split('-').reverse().join('.') }}</RouterLink><span v-else>—</span></td>
                     <td><div class="dropdown text-end"><button class="btn border-0 p-0" data-bs-toggle="dropdown" data-bs-config='{"popperConfig":{"strategy":"fixed"}}' :aria-label="'Действия с актом № '+item.number" :disabled="busy"><i class="bi bi-three-dots-vertical"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end">
                             <li><button class="dropdown-item" @click="edit(item)">Изменить</button></li>
                             <li><button class="dropdown-item" @click="download(item)">Скачать Excel</button></li>
-                            <li><button class="dropdown-item text-danger" @click="remove(item)">Удалить</button></li>
+                            <li><button class="dropdown-item text-danger" :disabled="!!item.transfer_id" :title="item.transfer_id?'Сначала снимите привязку в акте передачи':undefined" @click="remove(item)">Удалить</button></li>
                         </ul></div></td>
                 </tr></tbody>
             </table></div>

@@ -5,10 +5,11 @@
         <template v-if="act">
             <button class="btn btn-outline-primary btn-sm" :disabled="busy" @click="editing=true">Изменить</button>
             <button class="btn btn-outline-primary btn-sm" :disabled="busy" @click="download">Скачать Excel</button>
-            <button class="btn btn-outline-danger btn-sm" :disabled="busy" @click="remove">Удалить</button>
+            <button class="btn btn-outline-danger btn-sm" :disabled="busy || !!act.transfer_id" :title="act.transfer_id?'Сначала снимите привязку в акте передачи':undefined" @click="remove">Удалить</button>
         </template>
     </div>
     <p v-if="error" class="alert alert-danger">{{ error }}</p>
+    <p v-if="act" class="small">Акт передачи: <RouterLink v-if="act.transfer_id" :to="{name:'agreement-transfer',params:{id:route.params.id,transferId:act.transfer_id}}">№ {{ act.transfer_number }} от {{ act.transfer_date.split('-').reverse().join('.') }}</RouterLink><span v-else>—</span></p>
     <CompletedActPaper v-if="act" :act="act"/>
     <p v-else-if="busy" class="text-secondary">Загрузка акта…</p>
     <CompletedActEditor v-if="editing && act" :agreement-id="route.params.id" :source="act" @saved="saved" @close="editing=false"/>
@@ -33,7 +34,7 @@ watch(()=>[route.params.id,route.params.actId],async([agreement,id],_,cleanup)=>
     try{const {data}=await api.get(base.value+'/'+id);if(current)act.value=data;}
     catch(e){if(current)error.value=workError(e);}finally{if(current)busy.value=false;}
 },{immediate:true});
-function saved(data){act.value=data;editing.value=false;}
+function saved(data){act.value={...act.value,...data};editing.value=false;}
 async function download(){
     busy.value=true;error.value='';
     try{await downloadAct(base.value,act.value);}catch(e){error.value=workError(e);}finally{busy.value=false;}
