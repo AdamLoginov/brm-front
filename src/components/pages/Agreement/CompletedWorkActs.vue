@@ -20,7 +20,7 @@
                     <td><RouterLink class="fw-semibold" :to="{name:'agreement-completed-act',params:{id:agreementId,actId:item.id},query:filters}">{{ item.number }}</RouterLink></td>
                     <td>{{ item.object || '—' }}</td><td>{{ item.date?.split('-').reverse().join('.') }}</td><td>{{ month(item.period) }}</td>
                     <td class="text-end">{{ item.documents }}</td><td class="text-end">{{ (item.hours/100).toLocaleString('ru-RU') }}</td>
-                    <td class="text-end text-nowrap">{{ (item.labor/100).toLocaleString('ru-RU',{minimumFractionDigits:2}) }}</td>
+                    <td class="text-end text-nowrap">{{ ((item.labor+(item.contractor_materials || 0))/100).toLocaleString('ru-RU',{minimumFractionDigits:2}) }}</td>
                     <td><RouterLink v-if="item.transfer_id" :to="{name:'agreement-transfer',params:{id:agreementId,transferId:item.transfer_id}}">№ {{ item.transfer_number }} от {{ item.transfer_date.split('-').reverse().join('.') }}</RouterLink><span v-else>—</span></td>
                     <td><div class="dropdown text-end"><button class="btn border-0 p-0" data-bs-toggle="dropdown" data-bs-config='{"popperConfig":{"strategy":"fixed"}}' :aria-label="'Действия с актом № '+item.number" :disabled="busy"><i class="bi bi-three-dots-vertical"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end">

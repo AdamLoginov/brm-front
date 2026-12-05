@@ -21,7 +21,9 @@
                 <label v-for="a in options" :key="a.id" class="d-flex gap-2 py-1"><input v-model="form.acts" class="form-check-input" type="checkbox" :value="a.id">№ {{ a.number }} · {{ a.period }} · {{ a.object || '—' }}</label>
                 <span v-if="!options.length" class="text-secondary">Свободных актов пока нет.</span>
             </div>
-            <label class="mt-3">Материалы подрядчика, ₽<MoneyInput v-model="materials" class="form-control form-control-sm"/></label>
+            <!-- новый код chat: сумма материалов определяется выбранными актами -->
+            <div class="mt-3">Материалы подрядчика: <strong>{{ money(kopecks) }} ₽</strong></div>
+            <small v-if="source && source.materials !== kopecks" class="text-secondary">В сохранённом акте — {{ money(source.materials) }} ₽. При сохранении будет использована сумма из выбранных актов.</small>
             <div class="rounded bg-body-tertiary p-2 mt-3 d-flex flex-wrap gap-3">
                 <span>Работы: {{ money(labor) }} ₽</span><strong>Итого: {{ money(total) }} ₽</strong><span>В том числе НДС 22%: {{ money(Math.round(total*22/122)) }} ₽</span>
             </div>
@@ -34,8 +36,8 @@
 import {computed,ref,onMounted} from 'vue';
 import api from '../../../api';
 import WorkOrderDialog from './WorkOrderDialog.vue';
-import MoneyInput from '../../MoneyInputComponent.vue';
-import {moneyInputFromKopecks} from '../../../utils/moneyInput';
+
+
 import {workError} from './workOrderHelpers';
 const props=defineProps({agreementId:String,source:Object}),emit=defineEmits(['close','saved']);
 const root='/agreements/'+props.agreementId;
@@ -44,12 +46,15 @@ const s=props.source,now=new Date();
 const form=ref({number:s?.number || '',period:s?.period || now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0'),date:s?.date || '',
     contractor:s?.contractor ?? 'ООО «БайкалРемМонтаж»',customer:s?.customer || '',basis:s?.basis || '',work_description:s?.work_description ?? 'Выполнение работ по договору',
     acts:s?.sources.map(a=>a.id) || [],version:s?.version || 0});
-const materials=ref(moneyInputFromKopecks(s?.materials ?? 0)),options=ref([]),busy=ref(false),ready=ref(false),error=ref('');
+const options=ref([]),busy=ref(false),ready=ref(false),error=ref('');
 // новый код chat: период дописывается при печати и не дублируется в сохранённом тексте.
 const periodText=computed(()=>form.value.period ? new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'}).format(new Date(form.value.period+'-01T12:00:00')) : '');
 function setDate(){const [y,m]=form.value.period.split('-').map(Number);if(y && m)form.value.date=form.value.period+'-'+new Date(y,m,0).getDate();}
 if(!s)setDate();
-const kopecks=computed(()=>{if(!/^\d+(?:\.\d{0,2})?$/.test(materials.value))return NaN;const [rub,kop='']=materials.value.split('.');return Number(rub+kop.padEnd(2,'0'));});
+const kopecks=computed(()=>form.value.acts.reduce((sum,id)=>{
+    const act=s?.sources.find(a=>a.id===id) ?? options.value.find(a=>a.id===id);
+    return sum+(act?.contractor_materials || 0);
+},0));
 const labor=computed(()=>form.value.acts.reduce((sum,id)=>sum+(s?.sources.find(a=>a.id===id)?.labor ?? options.value.find(a=>a.id===id)?.labor ?? 0),0));
 const total=computed(()=>labor.value+kopecks.value);
 const valid=computed(()=>Number.isInteger(form.value.number) && form.value.number>0 && form.value.period && form.value.date && form.value.acts.length && Number.isSafeInteger(total.value));
@@ -72,7 +77,7 @@ onMounted(async()=>{
 });
 async function save(){
     busy.value=true;error.value='';
-    try{const base=root+'/work-orders/transfers';const {data}=await api[s?'put':'post'](s?base+'/'+s.id:base,{...form.value,materials:kopecks.value});emit('saved',data);}
+    try{const base=root+'/work-orders/transfers';const {data}=await api[s?'put':'post'](s?base+'/'+s.id:base,form.value);emit('saved',data);}
     catch(e){error.value=workError(e);}finally{busy.value=false;}
 }
 </script>

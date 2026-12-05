@@ -19,7 +19,7 @@
                 <span v-if="!options.length" class="text-secondary">За выбранный месяц нет доступных ведомостей.</span>
             </div>
             <div v-if="preview?.snapshot.materials?.length" class="mt-3"><h3 class="fs-6">Цены материалов, ₽ за единицу</h3>
-                <label v-for="m in preview.snapshot.materials" :key="m.key" class="d-flex gap-3 justify-content-between align-items-center mb-1">{{ m.name }} · {{ m.unit }}
+                <label v-for="m in preview.snapshot.materials" :key="m.key" class="d-flex gap-3 justify-content-between align-items-center mb-1">{{ m.name }} · {{ m.is_contractor ? 'подрядчика' : 'заказчика' }} · {{ m.unit }}
                     <MoneyInput class="form-control form-control-sm price" :model-value="form.prices[m.key] ?? priceText(m.price)" @update:model-value="form.prices[m.key]=$event"/>
                 </label>
             </div>

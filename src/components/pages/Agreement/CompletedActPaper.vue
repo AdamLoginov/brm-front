@@ -19,9 +19,11 @@
             <tbody><template v-for="(sec,i) in s.sections" :key="sec.document_id">
                 <tr><th colspan="15">Раздел {{ i+1 }}. {{ sec.name }}</th></tr>
                 <tr><td>{{ i+1 }}</td><td></td><td></td><td>{{ sec.works?.join('; ') }}</td><td>чел. час</td><td></td><td>{{ number(sec.hours/100) }}</td><td>{{ money(s.rate) }}</td><td>{{ money(sec.amount) }}</td><td v-for="j in 6" :key="j"></td></tr>
-            </template><tr><th colspan="15">Материалы заказчика</th></tr>
-                <tr v-for="(m,i) in s.materials" :key="m.key"><td>{{ i+1 }}</td><td></td><td>{{ m.number }}</td><td>{{ m.name }} ({{ m.points.join('; ') }})</td><td>{{ m.unit }}</td><td></td><td>{{ number(m.quantity/1000) }}</td><td>{{ m.price==null?'':money(m.price) }}</td><td>{{ m.price==null?'':money(m.amount) }}</td><td v-for="j in 6" :key="j"></td></tr>
-                <tr v-for="[label,value] in [['Итоги по акту',s.total],['Материалы',s.material_total],['ФОТ',s.labor],['ВСЕГО по акту',s.labor]]" :key="label"><th colspan="8">{{ label }}</th><td>{{ money(value) }}</td><td colspan="6"></td></tr>
+            </template><!-- новый код chat: разделы материалов по владельцу -->
+            <template v-for="group in materialGroups" :key="group.label"><tr><th colspan="15">{{ group.label }}</th></tr>
+                <tr v-for="(m,i) in group.rows" :key="m.key"><td>{{ i+1 }}</td><td></td><td>{{ m.number }}</td><td>{{ m.name }} ({{ m.points.join('; ') }})</td><td>{{ m.unit }}</td><td></td><td>{{ number(m.quantity/1000) }}</td><td>{{ m.price==null?'':money(m.price) }}</td><td>{{ m.price==null?'':money(m.amount) }}</td><td v-for="j in 6" :key="j"></td></tr>
+                </template>
+                <tr v-for="[label,value] in [['Итоги по акту',s.total],['Материалы заказчика',s.material_total-contractor],['Материалы подрядчика',contractor],['ФОТ',s.labor],['ВСЕГО по акту',s.labor+contractor]]" :key="label"><th colspan="8">{{ label }}</th><td>{{ money(value) }}</td><td colspan="6"></td></tr>
             </tbody></table>
         <section v-for="(role,key) in {passed:'Сдал',accepted:'Принял'}" :key="key" class="mt-3">
             <div v-for="(sig,i) in s.signatures?.[key]" :key="i" class="signature"><strong>{{ role }}</strong><span>{{ sig.position }}</span><span>{{ sig.name }}</span></div>
@@ -31,6 +33,8 @@
 <script setup>
 import {computed} from 'vue';
 const props=defineProps({act:Object});const s=computed(()=>props.act.snapshot);
+const contractor=computed(()=>s.value.contractor_materials || 0);
+const materialGroups=computed(()=>[false,true].map(owner=>({label:owner?'Материалы подрядчика':'Материалы заказчика',rows:(s.value.materials||[]).filter(m=>Boolean(m.is_contractor)===owner)})).filter(g=>g.rows.length));
 const date=v=>v?.split('-').reverse().join('.');
 // новый код chat: заголовок по отчётному месяцу акта
 const periodTitle=computed(()=>{
