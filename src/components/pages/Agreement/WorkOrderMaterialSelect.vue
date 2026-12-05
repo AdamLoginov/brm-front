@@ -17,7 +17,7 @@ const selection = computed({
 });
 const materialLabel = material => {
     const number = material.nomenclature_number ? ` (${material.nomenclature_number})` : '';
-    return `${material.name}${number} · доступно ${quantityDisplay(material.available)} ${props.unitName(material.unit_id)}`;
+    return `${material.name}${number} · ${material.is_contractor ? 'подрядчика' : 'заказчика'} · доступно ${quantityDisplay(material.available)} ${props.unitName(material.unit_id)}`; // новый код chat
 };
 </script>
 <style scoped>

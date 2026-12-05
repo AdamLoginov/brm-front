@@ -467,7 +467,11 @@ watch([positions,positionID],()=>{
 });
 // --------- конец нового кода chat
 const unitName=id=>refs.value.units.find(unit=>unit.ID===id)?.name||'—';
-const materialName=id=>materials.value.find(material=>material.ID===id)?.name||`Материал № ${id}`;
+// новый код chat: различаем одноимённые материалы двух владельцев.
+const materialName=id=>{
+    const material=materials.value.find(item=>item.ID===id);
+    return material ? `${material.name} · ${material.is_contractor ? 'подрядчика' : 'заказчика'}` : `Материал № ${id}`;
+};
 const materialUnit=id=>unitName(materials.value.find(material=>material.ID===id)?.unit_id);
 const dateLabel=date=>date?date.split('-').reverse().join('.'):'—';
 const rows=computed(()=>{

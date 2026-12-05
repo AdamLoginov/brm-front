@@ -1,6 +1,12 @@
 <!-- --------- новый код chat: карточка материала цеха -->
 <template><WorkOrderDialog :title="material?'Изменить материал':'Новый материал'" :busy="busy" @close="$emit('close')"><form @submit.prevent="save"><div v-if="error" class="alert alert-danger">{{ error }}</div><fieldset :disabled="busy" class="border-0 p-0"><label class="form-label">Наименование</label><input v-model="form.name" required maxlength="200" class="form-control form-control-sm mb-3">
     <!-- --------- новый код chat: номенклатурный номер материала -->
+    <fieldset class="mb-3"><legend class="form-label fs-6">Чей материал</legend>
+        <div class="btn-group btn-group-sm" aria-label="Принадлежность материала">
+            <input id="stock-customer" v-model="form.is_contractor" :value="false" class="btn-check" type="radio" name="stock-owner"><label for="stock-customer" class="btn btn-outline-primary">Заказчика</label>
+            <input id="stock-contractor" v-model="form.is_contractor" :value="true" class="btn-check" type="radio" name="stock-owner"><label for="stock-contractor" class="btn btn-outline-primary">Подрядчика</label>
+        </div>
+    </fieldset>
     <label for="warehouse-material-nomenclature" class="form-label">Номенклатура</label>
     <input id="warehouse-material-nomenclature" v-model.trim="form.nomenclature_number" type="text" class="form-control form-control-sm mb-3">
     <!-- --------- конец нового кода chat -->
@@ -14,6 +20,7 @@ import MoneyInputComponent from '../../MoneyInputComponent.vue'; // новый �
 import {moneyInputFromKopecks} from '../../../utils/moneyInput'; // новый код chat
 const props=defineProps({agreementId:[String,Number],material:Object,refs:Object});const emit=defineEmits(['close','saved']);const busy=ref(false),error=ref('');const form=reactive({name:props.material?.name||'',
     nomenclature_number: props.material?.nomenclature_number || '', // новый код chat: сохраняем номер строкой
+    is_contractor: props.material?.is_contractor ?? false, // новый код chat
     workshop_id:props.material?.workshop_id||0,unit_id:props.material?.unit_id||0});
 // --------- новый код chat: перевод цены в целые копейки до отправки
 const unitPrice = ref(moneyInputFromKopecks(props.material?.unit_price_kopecks));

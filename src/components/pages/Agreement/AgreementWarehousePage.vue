@@ -6,8 +6,10 @@
     <div v-if="loading" class="text-secondary p-3">Загрузка…</div>
     <div v-else class="border rounded-3 bg-white table-responsive"><table class="table table-sm align-middle mb-0"><thead><tr><th>№</th><th>Материал</th>
         <th>Номенклатура</th> <!-- новый код chat: номер материала -->
+        <th>Принадлежность</th> <!-- новый код chat -->
         <th>Цех</th><th>Ед.</th><th class="text-end text-nowrap">Цена за ед.</th><th>Поступило</th><th>Использовано</th><th>Остаток</th><th>Действия</th></tr></thead><tbody><tr v-for="(m,i) in filtered" :key="m.ID"><td>{{ i+1 }}</td><td>{{ m.name }}</td>
         <td class="material-number">{{ m.nomenclature_number || '—' }}</td> <!-- новый код chat -->
+        <td>{{ m.is_contractor ? 'Подрядчика' : 'Заказчика' }}</td>
         <td>{{ shopName(m.workshop_id) }}</td><td>{{ unitName(m.unit_id) }}</td>
         <td class="text-end text-nowrap">{{ formatMoneyInput(moneyInputFromKopecks(m.unit_price_kopecks)) }} ₽</td> <!-- новый код chat: цена единицы -->
         <td>{{ quantityDisplay(m.received) }}</td><td>{{ quantityDisplay(m.used) }}</td><td :class="m.balance>0?'text-success':'text-danger'">{{ quantityDisplay(m.balance) }} <span v-if="!m.balance" class="small">нет остатка</span></td><td><div class="d-flex flex-wrap gap-1"><button class="btn btn-outline-primary btn-sm" :disabled="busy" @click="receiptForm={material:m,receipt:null,remove:false}">Приход</button><button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="history=m">История</button><button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="materialForm={material:m}" aria-label="Изменить материал"><i class="bi bi-pencil"></i></button><button class="btn btn-outline-danger btn-sm" :disabled="busy" @click="remove(m)" aria-label="Удалить материал"><i class="bi bi-trash"></i></button></div></td></tr><tr v-if="!filtered.length"><td colspan="10" class="text-secondary p-3">Материалы не найдены.</td></tr></tbody></table></div>
