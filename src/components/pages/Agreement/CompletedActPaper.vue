@@ -31,7 +31,7 @@
                 </thead>
                 <tbody>
                     <template v-for="(sec,i) in s.sections" :key="sec.document_id">
-                        <tr><th colspan="15" class="section">Раздел {{ i+1 }}. {{ sec.name }}</th></tr>
+                        <tr><th colspan="15" class="section">Раздел {{ i+1 }}. {{ sectionName(sec.name) }}</th></tr>
                         <tr><td>{{ i+1 }}</td><td></td><td></td><td class="description">{{ sec.works?.join('; ') }}</td><td>чел. час</td><td></td><td>{{ number(sec.hours/100) }}</td><td>{{ money(s.rate) }}</td><td>{{ money(sec.amount) }}</td><td v-for="j in 6" :key="j"></td></tr>
                     </template>
                     <template v-for="group in groups" :key="group.label">
@@ -53,6 +53,8 @@
 import {computed} from 'vue';
 const props=defineProps({act:Object});
 const s=computed(()=>props.act.snapshot);
+// новый код chat: скрываем служебную подпись группы в печатном названии раздела.
+const sectionName=name=>name?.startsWith('Поз. ') ? name : name?.replace(/ · (?:Без позиции|Без блока и позиции)$/u,'');
 const number=v=>v.toLocaleString('ru-RU',{maximumFractionDigits:3});
 const money=v=>(v/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});
 const date=v=>v?.split('-').reverse().join('.');
