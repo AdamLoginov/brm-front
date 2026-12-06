@@ -6,7 +6,7 @@
             <div class="form-grid">
                 <template v-for="(field,i) in parties" :key="field[0]">
                     <span class="party-label" :style="{gridRow:4+i*2}">{{ field[0] }}</span>
-                    <strong class="party-value" :style="{gridRow:4+i*2,gridColumn:i<3?'3 / 14':'3 / 13'}">{{ field[1] }}</strong>
+                    <strong class="party-value" :class="{'customer-value':i===1}" :style="{gridRow:4+i*2,gridColumn:i<3?'3 / 14':'3 / 13'}"><span>{{ field[1] }}</span></strong>
                     <small class="party-hint" :style="{gridRow:5+i*2}">{{ field[2] }}</small>
                 </template>
                 <template v-for="(code,i) in codes" :key="i">
@@ -96,6 +96,9 @@ header{text-align:right;font:16px/1.3 "Times New Roman",serif;margin-bottom:10px
 .party-label{grid-column:1/3;font-size:10px}
 .party-value,.party-hint{min-width:0;overflow-wrap:anywhere}
 .party-value{border-bottom:1px solid;min-height:16px}
+/* новый код chat: полный адрес заказчика по центру в предпросмотре и при печати */
+.customer-value{text-align:center;white-space:normal;line-height:1.3}
+@media print{.customer-value span{display:inline-block;max-width:100mm}}
 .party-hint{grid-column:3/13;text-align:center;align-self:start;font-size:9px}
 .code-label{grid-column:13/15;text-align:right;font-size:10px;padding-right:3px}
 .code-label:empty{visibility:hidden}
