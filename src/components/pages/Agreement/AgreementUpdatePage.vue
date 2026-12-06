@@ -16,7 +16,9 @@
                             <div class="agreement-form-body">
                                 <div><label for="agreement-name" class="form-label">Полное наименование договора</label><input id="agreement-name" v-model="formData.name" type="text" class="form-control form-control-sm" placeholder="Текущий ремонт оборудования"></div>
                                 <div><label for="agreement-short-name" class="form-label">Краткое наименование договора</label><input id="agreement-short-name" v-model="formData.short_name" type="text" class="form-control form-control-sm" placeholder="ГМЗ (Краснокаменск)"></div>
-                                <div><label for="agreement-number" class="form-label">Номер договора</label><input id="agreement-number" v-model="formData.number" type="text" class="form-control form-control-sm" placeholder="30-1168-33-77 от 31.12.2024 г."></div>
+                                <div><label for="agreement-number" class="form-label">Номер договора</label><input id="agreement-number" v-model="formData.number" type="text" class="form-control form-control-sm" placeholder="30-1168-33-77"></div>
+                                <!-- новый код chat: самостоятельный реквизит договора -->
+                                <div><label for="contract-date" class="form-label">Дата заключения</label><input id="contract-date" v-model="formData.contract_date" type="date" class="form-control form-control-sm"></div>
                             </div>
                         </section>
                     </div>
@@ -89,6 +91,7 @@ const formData = reactive({
     address:    "",
     price:      0,
     date_end:   "",
+    contract_date: "", // новый код chat
     status:     "Активный"
 });
 
@@ -102,6 +105,7 @@ const getAgreementHandler = async() =>{
         formData.name = res.data.name
         formData.short_name = res.data.short_name
         formData.number = res.data.number
+        formData.contract_date = res.data.contract_date || "" // новый код chat
         formData.customer = res.data.customer
         formData.address = res.data.address
         formData.price = res.data.price

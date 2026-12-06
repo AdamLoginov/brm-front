@@ -18,14 +18,28 @@
             <button class="btn btn-warning btn-sm" :disabled="busy" @click="refresh">Обновить данные</button>
         </div>
         <div v-if="detail.status==='missing'" class="alert alert-secondary">Источник ведомости удалён. Сохранённый документ доступен для скачивания.</div>
-        <div class="paper-wrap"><article class="paper">
-            <p class="text-end">{{ rows[0]?.[0] }}</p>
-            <strong>{{ rows[2]?.[0] }}</strong><div>{{ rows[3]?.[0] }}</div><div>{{ rows[4]?.[0] }}</div><p>{{ rows[6]?.[0] }}</p>
-            <h3>{{ rows[8]?.[0] }}</h3><p class="text-center fst-italic text-decoration-underline">{{ rows[9]?.[0] }}</p>
-            <table><thead><tr><th v-for="(label,i) in rows[11]" :key="i">{{ label }}</th></tr></thead>
-                <tbody><tr v-for="(row,i) in tableRows" :key="i"><td v-for="col in 6" :key="col">{{ row[col-1] }}</td></tr></tbody>
+        <!-- новый код chat: печатная форма сохранённой ведомости -->
+        <div class="paper-wrap" tabindex="0" aria-label="Предпросмотр ведомости"><article class="paper">
+            <div class="appendix">{{ rows[0]?.[0] }}</div>
+            <div class="approval">
+                <strong>{{ rows[2]?.[0] }}</strong>
+                <div>{{ rows[3]?.[0] }}</div><div>{{ rows[4]?.[0] }}</div>
+                <div class="approval-line">{{ rows[5]?.[0] }}</div><div>{{ rows[6]?.[0] }}</div>
+            </div>
+            <h3>{{ rows[8]?.[0] }}</h3><div class="object">{{ rows[9]?.[0] }}</div>
+            <table>
+                <colgroup><col v-for="width in columnWidths" :key="width" :style="{width:width+'%'}"></colgroup>
+                <thead>
+                    <tr><th v-for="col in 6" :key="col">{{ rows[11]?.[col-1] }}</th></tr>
+                    <tr class="column-numbers"><td v-for="col in 6" :key="col">{{ rows[12]?.[col-1] }}</td></tr>
+                </thead>
+                <tbody><tr v-for="(row,i) in tableRows" :key="i" :style="{height:workHeight(row[1])+'pt'}">
+                    <td v-for="col in 6" :key="col">{{ row[col-1] }}</td>
+                </tr></tbody>
             </table>
-            <div v-for="i in signerCount" :key="i" class="signature"><span>{{ rows[tableEnd+3+i-1]?.[1] }}</span><span>{{ rows[tableEnd+3+i-1]?.[5] }}</span></div>
+            <div class="signatures"><div v-for="i in signerCount" :key="i" class="signature">
+                <span>{{ rows[tableEnd+3+i-1]?.[1] }}</span><span class="signature-line"></span><span>{{ rows[tableEnd+3+i-1]?.[5] }}</span>
+            </div></div>
         </article></div>
     </template>
 
@@ -47,9 +61,25 @@ const editingNumber=ref(false); // новый код chat
 function numberSaved(){editingNumber.value=false;read();}
 let version=0;
 const rows=computed(()=>detail.value?.rows || []);
-const tableEnd=computed(()=>{let i=13;while(rows.value[i]?.[0]?.match(/^\d+(\.\d+)?$/))i++;return i;});
-const tableRows=computed(()=>rows.value.slice(12,tableEnd.value));
-const signerCount=computed(()=>rows.value.slice(tableEnd.value+3).filter(r=>r?.[1] || r?.[5]).length || 4);
+// новый код chat: размеры колонок и границы разделов печатного шаблона.
+const widths=[6.140625,31,8.42578125,10.7109375,19.7109375,19];
+const totalWidth=widths.reduce((sum,width)=>sum+width,0);
+const columnWidths=widths.map(width=>100*width/totalWidth);
+const tableEnd=computed(()=>{
+    let index=13;
+    while(rows.value[index]?.some(value=>value!=='' && value!=null)) index++;
+    return index;
+});
+const tableRows=computed(()=>rows.value.slice(13,tableEnd.value));
+const signerCount=computed(()=>{
+    const start=tableEnd.value+3;
+    if(detail.value?.print_last_row) return Math.max(0,detail.value.print_last_row-5-start);
+    return Math.max(0,rows.value.length-start) || 4;
+});
+function workHeight(text){
+    const lines=String(text ?? '').split('\n').reduce((n,line)=>n+Math.floor([...line].length/28)+1,0);
+    return Math.min(409,lines*16+8);
+}
 async function read(){
     const seq=++version;
     detail.value=null;error.value='';busy.value=!!id.value;
@@ -82,15 +112,24 @@ async function download(){
 }
 </script>
 <style scoped>
-.document-select{width:min(100%,42rem)}
-.paper-wrap{background:#f5f6f8;padding:1rem;overflow:auto}
-.paper{background:white;border:1px solid #dce0e5;margin:auto;padding:clamp(1rem,4vw,3rem);max-width:900px;min-width:540px;color:#161616;white-space:pre-line}
-.paper h3{text-align:center;font-size:1.15rem;font-weight:700;margin:2rem 0 1rem}
-.paper table{width:100%;margin-bottom:2rem;border-collapse:collapse;font-size:.85rem}
-.paper td,.paper th{border:1px solid #454545;padding:.35rem;text-align:center}
-.paper td:nth-child(2){text-align:left;width:42%}
-/* новый код chat: компактная строка номеров граф 1–6 */
-.paper tbody tr:first-child td{font-size:11px;padding-block:2px;text-align:center;vertical-align:middle}
-.signature{display:flex;justify-content:space-between;align-items:end;gap:2rem;min-height:2rem}
-.signature span{border-bottom:1px solid #555;min-width:25%}
+/* новый код chat: геометрия листа A:F, поля и подписи. */
+.paper-wrap{max-width:100%;min-width:0;overflow-x:auto;background:#f5f6f8;padding:1rem;contain:inline-size}
+.paper{box-sizing:border-box;width:210mm;min-height:297mm;margin:auto;padding:18mm 14mm;background:white;border:1px solid #dce0e5;color:#000;font:10pt/1.2 Arial,sans-serif;white-space:pre-line;overflow-wrap:anywhere}
+.appendix{min-height:80pt;text-align:right;font:12pt/1.35 "Times New Roman",serif}
+.approval>*{display:block;min-height:15pt}
+.approval-line{width:39.1%;min-height:18pt;border-bottom:1px solid}
+.paper h3,.object{display:grid;align-content:end;text-align:center;margin:0}
+.paper h3{min-height:80pt;font: bold 15pt/1.2 Arial,sans-serif}
+.object{min-height:45.6pt;font-style:italic;text-decoration:underline;border-bottom:1px solid}
+.paper table{margin-top:28.5pt;width:100%;border-collapse:collapse;table-layout:fixed;font-size:9pt}
+.paper td,.paper th{border:1px solid #000;padding:1pt 2pt;text-align:center;vertical-align:middle;background:white}
+.paper th{height:36pt}
+.column-numbers td{height:12pt;font:normal 8pt Arial,sans-serif;padding-block:0}
+.paper tbody td:nth-child(2),.paper tbody td:last-child{text-align:left}
+.paper tbody td:last-child{font-size:8pt;font-weight:400}
+.signatures{margin-top:41.25pt}
+.signature{display:grid;grid-template-columns:6.464% 52.762% 20.751% 1fr;align-items:end;min-height:24pt;font:9pt/1.25 Arial,sans-serif}
+.signature span:first-child{grid-column:2}
+.signature-line{border-bottom:1px solid}
+.signature span:last-child{padding-left:2pt}
 </style>

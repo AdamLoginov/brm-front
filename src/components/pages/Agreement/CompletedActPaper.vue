@@ -42,7 +42,8 @@
                 </tbody>
             </table>
             <section class="signatures"><template v-for="(role,key) in {passed:'Сдал',accepted:'Принял'}" :key="key">
-                <div v-for="(p,i) in s.signatures?.[key]" :key="i" class="signature"><b>{{ role }}:</b><span>{{ p.position }}</span><i></i><strong>{{ p.name }}</strong></div>
+                <!-- новый код chat: пустое место для незаполненной роли, подпись роли только у первого человека -->
+                <div v-for="(p,i) in (s.signatures?.[key]?.length ? s.signatures[key] : [null])" :key="i" class="signature"><b>{{ p && i===0 ? role+':' : '' }}</b><span>{{ p?.position }}</span><i></i><strong>{{ p?.name }}</strong></div>
             </template></section>
         </article>
     </div>
@@ -70,7 +71,8 @@ const parties=computed(()=>[
     ['Подрядчик (Субподрядчик)','ООО «БайкалРемМонтаж» ИНН 3812085324 КПП 380801001 664025 г. Иркутск, ул. Ленина, стр. 18, оф. 318',contactHint],
     ['Стройка',s.value.construction,'(наименование, адрес)'],['Объект',s.value.object,'(наименование)'],
 ]);
-const codes=computed(()=>[['','Код'],['Форма по ОКУД','0322005'],[],['по ОКПО'],[],['по ОКПО'],[],['по ОКПО'],[],[],[],[],['Вид деятельности по ОКДП'],['Договор подряда (контракт) · номер',s.value.contract],['дата'],['Вид операции']]);
+// новый код chat: дата заключения под номером договора.
+const codes=computed(()=>[['','Код'],['Форма по ОКУД','0322005'],[],['по ОКПО'],[],['по ОКПО'],[],['по ОКПО'],[],[],[],[],['Вид деятельности по ОКДП'],['Договор подряда (контракт) · номер',s.value.contract],['дата',date(s.value.contract_date)],['Вид операции']]);
 const estimate=computed(()=>[['Сметная стоимость',money(s.value.total),'руб.'],['монтажных работ','','руб.'],['Средства на оплату труда',money(s.value.labor),'руб.'],['Сметная трудоемкость',number(s.value.hours/100),'чел.час']]);
 const groups=computed(()=>{
     const rows=s.value.materials||[],customer=rows.filter(m=>!m.is_contractor),contractor=rows.filter(m=>m.is_contractor);
@@ -106,5 +108,6 @@ th,td{border:1px solid #111;padding:3px 2px;text-align:center;vertical-align:mid
 .estimate{margin-bottom:10px}.estimate-row{font-size:11px}.estimate-row span:first-child{grid-column:1/4}.estimate-row b{grid-column:4;text-align:right}.estimate-row span:last-child{padding-left:6px}
 .ledger{font-size:10.5px}.ledger th{font-weight:600}.ledger thead th{padding:7px 2px}.indices td{font-size:9px;padding:1px}
 .ledger .description,.ledger .section,.summary th{text-align:left}.ledger .description{padding:5px}.ledger .section{padding:4px}.summary th,.summary td{padding:2px;font-weight:bold}
-.signatures{margin-top:14px}.signature{min-height:26px;gap:0;overflow-wrap:anywhere}.signature b{grid-column:3}.signature span{grid-column:4/6}.signature i{grid-column:6/8;border-bottom:1px solid}.signature strong{grid-column:12/14}
+/* новый код chat: линия рукописной подписи занимает I:K, ФИО начинается в L */
+.signatures{margin-top:14px}.signature{min-height:26px;gap:0;overflow-wrap:anywhere}.signature b{grid-column:3}.signature span{grid-column:4/6}.signature i{grid-column:9/12;border-bottom:1px solid}.signature strong{grid-column:12/14}
 </style>

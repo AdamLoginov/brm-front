@@ -20,9 +20,9 @@
             </div>
             <!-- новый код chat: для смешанного акта выбор ограничен цехами его ведомостей -->
             <label v-if="signerShops.length>1" class="form-label mt-3">Подписанты какого цеха
-                <select v-model="form.signer_workshop" class="form-select form-select-sm">
-                    <option value="">{{ legacySignatures ? 'Сохранённые подписи акта' : 'Выберите цех' }}</option>
-                    <option v-for="name in signerShops" :key="name" :value="name">{{ name }}</option>
+                <select v-model="form.signer_workshop_id" class="form-select form-select-sm">
+                    <option :value="0">{{ legacySignatures ? 'Сохранённые подписи акта' : 'Выберите цех' }}</option>
+                    <option v-for="shop in signerShops" :key="shop.ID" :value="shop.ID">{{ shop.name }}</option>
                 </select>
             </label>
             <div v-if="preview?.snapshot.materials?.length" class="mt-3"><h3 class="fs-6">Цены материалов, ₽ за единицу</h3>
@@ -51,14 +51,25 @@ const emit=defineEmits(['saved','close']);
 const busy=ref(false),error=ref('');
 const form=ref(null),editing=ref(0),docs=ref([]),preview=ref(null),formError=ref('');
 const dates={date:'Дата составления',from:'Период с',to:'Период по'};
-const legacySignatures=computed(()=>props.source && !props.source.snapshot.signer_workshop);
+// новый код chat: цехи выбранных ведомостей определяются по тем же связям, что и при сохранении.
+const references=ref({});
+const legacySignatures=computed(()=>props.source && !props.source.snapshot.signer_workshop && !props.source.snapshot.signer_workshop_id);
 const signerShops=computed(()=>{
-    const names=(form.value?.documents||[]).map(id=>props.source?.snapshot.sections.find(sec=>sec.document_id===id)?.workshop_name || docs.value.find(doc=>doc.id===id)?.workshop_name);
-    return [...new Set(names.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true}));
+    const {workshops=[],blocks=[],positions=[]}=references.value;
+    const ids=new Set();
+    for(const id of form.value?.documents||[]){
+        const section=props.source?.snapshot.sections.find(sec=>sec.document_id===id);
+        const doc=docs.value.find(d=>d.id===id);
+        const blockID=doc?.kind==='block'?doc.source_id:positions.find(p=>p.ID===doc?.source_id)?.block_id;
+        const sourceID=doc?.kind==='shop'?doc.source_id:blocks.find(b=>b.ID===blockID)?.workshop_id;
+        const name=section?.workshop_name || doc?.workshop_name;
+        ids.add(section ? section.workshop_id || workshops.find(s=>s.name===name)?.ID : sourceID || workshops.find(s=>s.name===name)?.ID);
+    }
+    return workshops.filter(shop=>ids.has(shop.ID));
 });
-const needsSignerChoice=computed(()=>signerShops.value.length>1 && !form.value.signer_workshop && !legacySignatures.value);
-watch(signerShops,names=>{
-    if(form.value?.signer_workshop && !names.includes(form.value.signer_workshop))form.value.signer_workshop='';
+const needsSignerChoice=computed(()=>signerShops.value.length>1 && !form.value.signer_workshop_id && !legacySignatures.value);
+watch(signerShops,shops=>{
+    if(form.value && !shops.some(shop=>shop.ID===form.value.signer_workshop_id))form.value.signer_workshop_id=0;
 });
 const priceText=v=>v==null?'':moneyInputFromKopecks(v);
 onMounted(()=>edit(props.source));
@@ -87,11 +98,13 @@ const options=computed(()=>{
 async function edit(source){
     busy.value=true;error.value='';
     try{
-        docs.value=(await api.get(root+'/statement-documents')).data;
+        const [statements,refs]=await Promise.all([api.get(root+'/statement-documents'),api.get('/agreements/'+props.agreementId+'/work-references')]);
+        docs.value=statements.data;references.value=refs.data;
         const s=source?.snapshot,now=new Date();
         const period=source?.period || docs.value.map(periodOf).filter(Boolean).sort().pop() || now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
         editing.value=source?.id || 0;preview.value=source;formError.value='';
-        form.value={period,number:source?.number || '',version:source?.version || 0,signer_workshop:s?.signer_workshop||'',
+        const signerID=s?.signer_workshop_id || s?.sections.find(sec=>sec.workshop_name===s.signer_workshop)?.workshop_id || refs.data.workshops?.find(shop=>shop.name===s?.signer_workshop)?.ID || 0;
+        form.value={period,number:source?.number || '',version:source?.version || 0,signer_workshop_id:signerID,
             construction:s?.construction || '',object:s?.object || '',rate:priceText(s?.rate ?? 263241),
             date:s?.date,from:s?.from,to:s?.to,documents:s?.sections.map(x=>x.document_id) || [],
             prices:Object.fromEntries((s?.materials || []).map(m=>[m.key,priceText(m.price)]))};
