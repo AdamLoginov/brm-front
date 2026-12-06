@@ -25,6 +25,11 @@
                     <option v-for="shop in signerShops" :key="shop.ID" :value="shop.ID">{{ shop.name }}</option>
                 </select>
             </label>
+            <!-- новый код chat: явное получение текущих подписей без изменения сохранённого акта до сохранения -->
+            <div v-if="source && signerShops.length" class="mt-2">
+                <p v-if="needsSignerChoice" class="text-secondary mb-1">Выберите цех, чтобы заполнить подписи акта.</p>
+                <button v-else type="button" class="btn btn-outline-secondary btn-sm" :disabled="form.use_workshop_signers || (signerShops.length>1 && !form.signer_workshop_id)" @click="form.use_workshop_signers=true">Подставить подписантов из настроек цеха</button>
+            </div>
             <div v-if="preview?.snapshot.materials?.length" class="mt-3"><h3 class="fs-6">Цены материалов, ₽ за единицу</h3>
                 <label v-for="m in preview.snapshot.materials" :key="m.key" class="d-flex gap-3 justify-content-between align-items-center mb-1">{{ m.name }} · {{ m.is_contractor ? 'подрядчика' : 'заказчика' }} · {{ m.unit }}
                     <MoneyInput class="form-control form-control-sm price" :model-value="form.prices[m.key] ?? priceText(m.price)" @update:model-value="form.prices[m.key]=$event"/>
@@ -53,7 +58,10 @@ const form=ref(null),editing=ref(0),docs=ref([]),preview=ref(null),formError=ref
 const dates={date:'Дата составления',from:'Период с',to:'Период по'};
 // новый код chat: цехи выбранных ведомостей определяются по тем же связям, что и при сохранении.
 const references=ref({});
-const legacySignatures=computed(()=>props.source && !props.source.snapshot.signer_workshop && !props.source.snapshot.signer_workshop_id);
+const legacySignatures=computed(()=>{
+    const s=props.source?.snapshot;
+    return s && !s.signer_workshop && !s.signer_workshop_id && (s.signatures?.passed?.length || s.signatures?.accepted?.length);
+});
 const signerShops=computed(()=>{
     const {workshops=[],blocks=[],positions=[]}=references.value;
     const ids=new Set();
@@ -104,7 +112,7 @@ async function edit(source){
         const period=source?.period || docs.value.map(periodOf).filter(Boolean).sort().pop() || now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
         editing.value=source?.id || 0;preview.value=source;formError.value='';
         const signerID=s?.signer_workshop_id || s?.sections.find(sec=>sec.workshop_name===s.signer_workshop)?.workshop_id || refs.data.workshops?.find(shop=>shop.name===s?.signer_workshop)?.ID || 0;
-        form.value={period,number:source?.number || '',version:source?.version || 0,signer_workshop_id:signerID,
+        form.value={period,number:source?.number || '',version:source?.version || 0,signer_workshop_id:signerID,use_workshop_signers:false,
             construction:s?.construction || '',object:s?.object || '',rate:priceText(s?.rate ?? 263241),
             date:s?.date,from:s?.from,to:s?.to,documents:s?.sections.map(x=>x.document_id) || [],
             prices:Object.fromEntries((s?.materials || []).map(m=>[m.key,priceText(m.price)]))};
