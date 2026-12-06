@@ -4,7 +4,9 @@
         <section class="border rounded-3 bg-white p-3">
             <header class="d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <h3 class="act-title">Акты выполненных работ <small class="text-secondary">{{ filtered.length }} из {{ items.length }}</small></h3>
-                <button class="btn btn-primary btn-sm" @click="editor={source:null}"><i class="bi bi-plus-lg me-1"></i>Создать акт</button>
+                <!-- новый код chat: количество по всему договору, независимо от фильтра -->
+                <div class="d-flex gap-2"><button class="btn btn-outline-primary btn-sm" :disabled="busy || !changed" @click="refresh()">Обновить все ({{ changed }})</button>
+                <button class="btn btn-primary btn-sm" :disabled="busy" @click="editor={source:null}"><i class="bi bi-plus-lg me-1"></i>Создать акт</button></div>
             </header>
             <div class="row g-2 small fw-semibold mt-2">
                 <label class="col-sm-8">Поиск<input v-model.trim="search" class="form-control form-control-sm" type="search" placeholder="Номер акта, стройка или объект"></label>
@@ -12,18 +14,20 @@
             </div>
         </section>
         <p v-if="error" class="alert alert-danger mt-2">{{ error }}</p>
+        <p v-if="notice" class="alert alert-success py-2 mt-2" role="status">{{ notice }}</p>
         <section class="border rounded-3 mt-3 overflow-hidden">
             <div v-if="!filtered.length" class="p-4 text-secondary">{{ busy ? 'Загрузка…' : items.length ? 'Акты не найдены.' : 'Сохранённых актов пока нет.' }}</div>
             <div v-else class="table-responsive"><table class="table align-middle mb-0">
                 <thead><tr><th>№ акта</th><th>Объект</th><th>Дата</th><th>Месяц</th><th class="text-end">Ведомостей</th><th class="text-end">Чел.-ч</th><th class="text-end">Всего по акту, ₽</th><th>Акт передачи</th><th><span class="visually-hidden">Действия</span></th></tr></thead>
                 <tbody><tr v-for="item in filtered" :key="item.id">
                     <td><RouterLink class="fw-semibold" :to="{name:'agreement-completed-act',params:{id:agreementId,actId:item.id},query:filters}">{{ item.number }}</RouterLink></td>
-                    <td>{{ item.object || '—' }}</td><td>{{ item.date?.split('-').reverse().join('.') }}</td><td>{{ month(item.period) }}</td>
+                    <td>{{ item.object || '—' }} <span v-if="item.changes?.length" class="badge text-bg-warning ms-1" :title="item.changes.join('; ')">Данные изменились</span></td><td>{{ item.date?.split('-').reverse().join('.') }}</td><td>{{ month(item.period) }}</td>
                     <td class="text-end">{{ item.documents }}</td><td class="text-end">{{ (item.hours/100).toLocaleString('ru-RU') }}</td>
                     <td class="text-end text-nowrap">{{ ((item.labor+(item.contractor_materials || 0))/100).toLocaleString('ru-RU',{minimumFractionDigits:2}) }}</td>
                     <td><RouterLink v-if="item.transfer_id" :to="{name:'agreement-transfer',params:{id:agreementId,transferId:item.transfer_id}}">№ {{ item.transfer_number }} от {{ item.transfer_date.split('-').reverse().join('.') }}</RouterLink><span v-else>—</span></td>
                     <td><div class="dropdown text-end"><button class="btn border-0 p-0" data-bs-toggle="dropdown" data-bs-config='{"popperConfig":{"strategy":"fixed"}}' :aria-label="'Действия с актом № '+item.number" :disabled="busy"><i class="bi bi-three-dots-vertical"></i></button>
                         <ul class="dropdown-menu dropdown-menu-end">
+                            <li v-if="item.changes?.length"><button class="dropdown-item" :disabled="busy" @click="refresh(item)">Обновить</button></li>
                             <li><button class="dropdown-item" @click="edit(item)">Изменить</button></li>
                             <li><button class="dropdown-item" @click="download(item)">Скачать Excel</button></li>
                             <li><button class="dropdown-item text-danger" :disabled="!!item.transfer_id" :title="item.transfer_id?'Сначала снимите привязку в акте передачи':undefined" @click="remove(item)">Удалить</button></li>
@@ -44,6 +48,18 @@ import CompletedActEditor from './CompletedActEditor.vue';
 const props=defineProps({agreementId:String});
 const base='/agreements/'+props.agreementId+'/work-orders/acts';
 const items=ref([]),editor=ref(null),busy=ref(false),error=ref('');
+const notice=ref('');
+const changed=computed(()=>items.value.filter(item=>item.changes?.length).length);
+function refresh(item){
+    if(busy.value || (!item && !confirm('Обновить изменившиеся акты по всему договору?')))return;
+    run(async()=>{
+        notice.value='';
+        const {data}=await api.post(item?base+'/'+item.id+'/refresh':base+'/refresh-all');
+        notice.value='Обновлено актов: '+data.updated+'.';
+        error.value=data.failures.join('; ');
+        await load();
+    });
+}
 const route=useRoute(),router=useRouter();
 const search=ref(String(route.query.actSearch || '')),period=ref(String(route.query.actPeriod || ''));
 const filters=computed(()=>({...route.query,tab:'acts',actSearch:search.value || undefined,actPeriod:period.value || undefined}));

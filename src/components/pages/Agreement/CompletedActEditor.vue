@@ -18,6 +18,13 @@
                 <label v-for="d in options" :key="d.id" class="d-flex gap-2 py-1"><input v-model="form.documents" type="checkbox" class="form-check-input" :value="d.id">{{ d.label }}</label>
                 <span v-if="!options.length" class="text-secondary">За выбранный месяц нет доступных ведомостей.</span>
             </div>
+            <!-- новый код chat: для смешанного акта выбор ограничен цехами его ведомостей -->
+            <label v-if="signerShops.length>1" class="form-label mt-3">Подписанты какого цеха
+                <select v-model="form.signer_workshop" class="form-select form-select-sm">
+                    <option value="">{{ legacySignatures ? 'Сохранённые подписи акта' : 'Выберите цех' }}</option>
+                    <option v-for="name in signerShops" :key="name" :value="name">{{ name }}</option>
+                </select>
+            </label>
             <div v-if="preview?.snapshot.materials?.length" class="mt-3"><h3 class="fs-6">Цены материалов, ₽ за единицу</h3>
                 <label v-for="m in preview.snapshot.materials" :key="m.key" class="d-flex gap-3 justify-content-between align-items-center mb-1">{{ m.name }} · {{ m.is_contractor ? 'подрядчика' : 'заказчика' }} · {{ m.unit }}
                     <MoneyInput class="form-control form-control-sm price" :model-value="form.prices[m.key] ?? priceText(m.price)" @update:model-value="form.prices[m.key]=$event"/>
@@ -27,7 +34,7 @@
         <div v-if="formError" class="alert alert-danger my-2" role="alert">{{ formError }}</div>
         <CompletedActPaper v-if="preview" class="mt-3" :act="preview"/>
         <template #footer><button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="$emit('close')">Отмена</button>
-            <button class="btn btn-primary btn-sm" :disabled="busy || !form || !form.number || !form.documents.length || !payload" @click="save">Сохранить</button></template>
+            <button class="btn btn-primary btn-sm" :disabled="busy || !form || !form.number || !form.documents.length || !payload || needsSignerChoice" @click="save">Сохранить</button></template>
     </WorkOrderDialog>
 </template>
 <script setup>
@@ -44,6 +51,15 @@ const emit=defineEmits(['saved','close']);
 const busy=ref(false),error=ref('');
 const form=ref(null),editing=ref(0),docs=ref([]),preview=ref(null),formError=ref('');
 const dates={date:'Дата составления',from:'Период с',to:'Период по'};
+const legacySignatures=computed(()=>props.source && !props.source.snapshot.signer_workshop);
+const signerShops=computed(()=>{
+    const names=(form.value?.documents||[]).map(id=>props.source?.snapshot.sections.find(sec=>sec.document_id===id)?.workshop_name || docs.value.find(doc=>doc.id===id)?.workshop_name);
+    return [...new Set(names.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true}));
+});
+const needsSignerChoice=computed(()=>signerShops.value.length>1 && !form.value.signer_workshop && !legacySignatures.value);
+watch(signerShops,names=>{
+    if(form.value?.signer_workshop && !names.includes(form.value.signer_workshop))form.value.signer_workshop='';
+});
 const priceText=v=>v==null?'':moneyInputFromKopecks(v);
 onMounted(()=>edit(props.source));
 function changePeriod(){
@@ -75,7 +91,7 @@ async function edit(source){
         const s=source?.snapshot,now=new Date();
         const period=source?.period || docs.value.map(periodOf).filter(Boolean).sort().pop() || now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
         editing.value=source?.id || 0;preview.value=source;formError.value='';
-        form.value={period,number:source?.number || '',version:source?.version || 0,
+        form.value={period,number:source?.number || '',version:source?.version || 0,signer_workshop:s?.signer_workshop||'',
             construction:s?.construction || '',object:s?.object || '',rate:priceText(s?.rate ?? 263241),
             date:s?.date,from:s?.from,to:s?.to,documents:s?.sections.map(x=>x.document_id) || [],
             prices:Object.fromEntries((s?.materials || []).map(m=>[m.key,priceText(m.price)]))};
@@ -95,6 +111,7 @@ const payload=computed(()=>{
 });
 const url=()=>base+(editing.value?'/'+editing.value:'');
 watch(payload,(input,_,cleanup)=>{
+    if(needsSignerChoice.value){preview.value=null;formError.value='';return;}
     if(!input){if(form.value)formError.value='Проверьте суммы. Допускаются рубли и до двух знаков после запятой.';return;}
     let active=true;
     const timer=setTimeout(async()=>{try{const {data}=await api.post(url()+'/preview',input);if(active){preview.value=data;formError.value='';}}
