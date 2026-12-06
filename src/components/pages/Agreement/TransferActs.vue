@@ -79,14 +79,7 @@ const paperPeriod=computed(()=>{
     return monthName+' '+year+' г.';
 });
 const filtered=computed(()=>list.value.filter(d=>(!period.value || d.period===period.value) && [d.number,d.customer,d.basis].join(' ').toLowerCase().includes(search.value.toLowerCase())));
-const groups=computed(()=>{
-    const rates=new Map();
-    for(const s of detail.value?.sources || []){
-        if(!rates.has(s.rate))rates.set(s.rate,{rate:s.rate,hours:0,labor:0});
-        const g=rates.get(s.rate);g.hours+=s.hours;g.labor+=s.labor;
-    }
-    return [...rates.values()];
-});
+const groups=computed(()=>detail.value?.work_rows || []); // новый код chat: общий с Excel расчёт по ставкам
 async function run(action){busy.value=true;error.value='';try{await action();}catch(e){error.value=workError(e);}finally{busy.value=false;}}
 let generation=0;
 async function load(){

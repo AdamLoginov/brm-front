@@ -55,7 +55,17 @@ const kopecks=computed(()=>form.value.acts.reduce((sum,id)=>{
     const act=s?.sources.find(a=>a.id===id) ?? options.value.find(a=>a.id===id);
     return sum+(act?.contractor_materials || 0);
 },0));
-const labor=computed(()=>form.value.acts.reduce((sum,id)=>sum+(s?.sources.find(a=>a.id===id)?.labor ?? options.value.find(a=>a.id===id)?.labor ?? 0),0));
+// новый код chat: суммируем часы по ставке до округления строки до копеек.
+const labor=computed(()=>{
+    const hoursByRate=new Map();
+    for(const id of form.value.acts){
+        const act=s?.sources.find(a=>a.id===id) ?? options.value.find(a=>a.id===id);
+        if(act)hoursByRate.set(act.rate,(hoursByRate.get(act.rate)||0)+act.hours);
+    }
+    let sum=0n;
+    for(const [rate,hours] of hoursByRate)sum+=(BigInt(rate)*BigInt(hours)+50n)/100n;
+    return Number(sum);
+});
 const total=computed(()=>labor.value+kopecks.value);
 const valid=computed(()=>Number.isInteger(form.value.number) && form.value.number>0 && form.value.period && form.value.date && form.value.acts.length && Number.isSafeInteger(total.value));
 const money=v=>Number.isFinite(v)?(v/100).toLocaleString('ru-RU',{minimumFractionDigits:2}):'—';
