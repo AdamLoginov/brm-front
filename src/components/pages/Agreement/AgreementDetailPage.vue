@@ -34,8 +34,8 @@
             </section>
 
             <!-- новый код chat: общий блок с внутренним разделением групп -->
-            <div class="detail-panel mt-3">
-            <section v-for="group in visibleGroups(navigationGroups, route.params.id)" :key="group.title" class="navigation-group p-3">
+            <div v-if="availableGroups.length" class="detail-panel mt-3">
+            <section v-for="group in availableGroups" :key="group.title" class="navigation-group p-3">
                 <h2 class="section-title mb-3">{{ group.title }}</h2>
                 <nav class="quick-navigation" :aria-label="group.title">
                     <router-link v-for="item in group.items" :key="item.route" :to="{name: item.route, params: {id: agreement.ID}}" class="quick-link">
@@ -87,13 +87,14 @@
 
 <script setup>
     import { visibleGroups, canAccess } from '../../../utils/agreementAccess'; // новый код chat
-    import { onMounted, ref } from 'vue';
+    import { computed, onMounted, ref } from 'vue';
     import api from '../../../api';
     import { useRoute, useRouter } from 'vue-router';
     import { formatDate, formatDateStr } from '../../../utils/date';
     import { navigationGroups } from './agreementNavigation'; // новый код chat: общие разделы навигации
 
     const route = useRoute();
+    const availableGroups = computed(()=>visibleGroups(navigationGroups, route.params.id)); // новый код chat
     const router = useRouter();
     const agreement = ref(null);
 

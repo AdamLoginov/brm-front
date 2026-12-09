@@ -62,9 +62,10 @@
 <script setup>
 import { onMounted, ref } from 'vue';
 import api from '../../api';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 
 const route = useRoute();
+const router = useRouter(); // новый код chat: договор определяется по владельцу записи в API
 const estimate = ref(null);
 
 const checkStatusMaterial = (orders) =>{
@@ -105,6 +106,7 @@ const getEstimateHandler = async()=>{
         estimate.value = res.data;
         console.log(estimate.value);
     }catch(err){
+        if(err.response?.status===403){await router.replace({name:'access-denied'});return;}
         console.log(err);
     }
 }

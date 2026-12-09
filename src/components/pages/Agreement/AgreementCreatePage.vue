@@ -57,6 +57,7 @@
                         </section>
                     </div>
                 </div>
+                <AgreementSectionPicker class="mt-3" v-model="formData.disabled_groups" />
                 <div class="agreement-form-footer">
                     <button type="button" class="btn btn-sm btn-outline-secondary" @click="router.push({name:'agreements'})">Отмена</button>
                     <button type="submit" class="btn btn-primary btn-sm px-3"><span v-if="isSubmit" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>{{ isSubmit ? 'Сохранение…' : 'Создать договор' }}</button>
@@ -68,6 +69,7 @@
 <!-- --------- конец нового кода chat -->
 
 <script setup>
+import AgreementSectionPicker from './AgreementSectionPicker.vue'; // новый код chat: BRM-3
     import { reactive, ref } from 'vue';
     import api from '../../../api';
 import { useAgreementOffice } from '../../../utils/agreementOffice'; // новый код chat: BRM-2
@@ -94,6 +96,7 @@ const requestError = err => typeof err.response?.data === 'string' && err.respon
         date_end:   "",
         contract_date: "", // новый код chat
         is_office: false, // новый код chat: BRM-2
+        disabled_groups: 0, // новый код chat: BRM-3
         status:     "Активный"
     });
 

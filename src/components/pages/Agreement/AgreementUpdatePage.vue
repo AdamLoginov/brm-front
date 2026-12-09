@@ -57,6 +57,7 @@
                         </section>
                     </div>
                 </div>
+                <AgreementSectionPicker class="mt-3" v-model="formData.disabled_groups" />
                 <div class="agreement-form-footer">
                     <button type="button" class="btn btn-sm btn-outline-secondary" @click="router.push({name:'agreements'})">Отмена</button>
                     <button type="submit" class="btn btn-primary btn-sm px-3"><span v-if="isSubmit" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>{{ isSubmit ? 'Сохранение…' : 'Сохранить изменения' }}</button>
@@ -68,6 +69,7 @@
 <!-- --------- конец нового кода chat -->
 
 <script setup>
+import AgreementSectionPicker from './AgreementSectionPicker.vue'; // новый код chat: BRM-3
 import { onMounted, reactive, ref } from 'vue';
 import api from '../../../api';
 import { useAgreementOffice } from '../../../utils/agreementOffice'; // новый код chat: BRM-2
@@ -96,11 +98,13 @@ const formData = reactive({
     date_end:   "",
     contract_date: "", // новый код chat
         is_office: false, // новый код chat: BRM-2
+        disabled_groups: 0,
     status:     "Активный"
 });
 
 const {canSelectOffice,refreshOffice}=useAgreementOffice(formData,route.params.id); // новый код chat: BRM-2
 const originalOffice = ref(false); // новый код chat: меняем назначение только по явному выбору
+const originalGroups = ref(0); // новый код chat: сохраняем параллельный выбор разделов
 const getAgreementHandler = async() =>{
     // новый код chat: блокируем форму до загрузки исходных данных
     isLoading.value = true; isLoaded.value = false; errorMessage.value = '';
@@ -108,6 +112,8 @@ const getAgreementHandler = async() =>{
         const res = await api.get(`/agreements/${route.params.id}`)
 
         originalOffice.value = !!res.data.is_office;
+        originalGroups.value = res.data.disabled_groups ?? 0;
+        formData.disabled_groups = originalGroups.value;
         formData.is_office = originalOffice.value;
         formData.id = res.data.ID
         formData.name = res.data.name
@@ -134,6 +140,7 @@ const updateAgreementHandler = async() => {
     isSubmit.value = true; errorMessage.value = '';
     try {
         const payload = {...formData};
+        if (payload.disabled_groups === originalGroups.value) delete payload.disabled_groups;
         if (!canSelectOffice.value || payload.is_office === originalOffice.value) delete payload.is_office;
         await api.post(`/agreements/update/${route.params.id}`, payload);
         await router.push({name:'agreements'});
