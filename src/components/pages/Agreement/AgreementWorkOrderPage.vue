@@ -82,7 +82,6 @@
                     <p v-else class="text-secondary mb-0">Сотрудники не указаны.</p>
                 </section>
                 <section class="shift-summary-works">
-                    <h5><i class="bi bi-list-check me-2" aria-hidden="true"></i>Выполненные работы</h5>
                     <p v-if="!shift.tasks.length" class="text-secondary mb-0">Работы пока не добавлены.</p>
                     <!-- --------- новый код chat: работы и материалы в компактной таблице -->
                     <div v-if="shift.tasks.length" class="saved-works-scroll">
