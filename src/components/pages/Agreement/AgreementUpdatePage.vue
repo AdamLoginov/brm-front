@@ -16,8 +16,6 @@
                             <div class="agreement-form-body">
                                 <div><label for="agreement-name" class="form-label">Полное наименование договора</label><input id="agreement-name" v-model="formData.name" type="text" class="form-control form-control-sm" placeholder="Текущий ремонт оборудования"></div>
                                 <div><label for="agreement-short-name" class="form-label">Краткое наименование договора</label><input id="agreement-short-name" v-model="formData.short_name" type="text" class="form-control form-control-sm" placeholder="ГМЗ (Краснокаменск)"></div>
-                                <!-- новый код chat: BRM-2, переключатель доступен только при свободном месте или у текущего офиса. -->
- <label v-if="canSelectOffice" class="form-check"><input v-model="formData.is_office" class="form-check-input" type="checkbox"><span class="form-check-label">Офис</span></label>
  <div><label for="agreement-number" class="form-label">Номер договора</label><input id="agreement-number" v-model="formData.number" type="text" class="form-control form-control-sm" placeholder="30-1168-33-77"></div>
                                 <!-- новый код chat: самостоятельный реквизит договора -->
                                 <div><label for="contract-date" class="form-label">Дата заключения</label><input id="contract-date" v-model="formData.contract_date" type="date" class="form-control form-control-sm"></div>
@@ -43,13 +41,21 @@
                                     <!-- новый код chat: переключатель сохраняет прежние строковые значения статуса -->
                                     <div class="col-12 col-md-4">
                                         <div class="form-label">Статус договора</div>
-                                        <div class="agreement-status-control" :class="{'is-active':formData.status === 'Активный'}">
-                                            <div class="form-check form-switch mb-0">
-                                                <input id="agreement-status" v-model="formData.status" class="form-check-input" type="checkbox" role="switch" true-value="Активный" false-value="Закончен">
-                                                <label for="agreement-status" class="form-check-label">Договор активен</label>
+                                        <div class="agreement-switches" :class="{'with-office': canSelectOffice}">
+                                            <div class="agreement-status-control" :class="{'is-active':formData.status === 'Активный'}">
+                                                <div class="form-check form-switch mb-0">
+                                                    <input id="agreement-status" v-model="formData.status" class="form-check-input" type="checkbox" role="switch" true-value="Активный" false-value="Закончен">
+                                                    <label for="agreement-status" class="form-check-label">Договор активен</label>
+                                                </div>
+    <!-- новый код chat: подпись завершённого договора -->
+                                                <span class="agreement-status-label">{{ formData.status === 'Активный' ? 'Активный' : 'Завершен' }}</span>
                                             </div>
-<!-- новый код chat: подпись завершённого договора -->
-                                            <span class="agreement-status-label">{{ formData.status === 'Активный' ? 'Активный' : 'Завершен' }}</span>
+                                            <label v-if="canSelectOffice" class="agreement-status-control office-control" :class="{'is-active': formData.is_office}">
+                                                <span class="form-check form-switch mb-0">
+                                                    <input v-model="formData.is_office" class="form-check-input" type="checkbox" role="switch">
+                                                    <span class="form-check-label">Офис</span>
+                                                </span>
+                                            </label>
                                         </div>
                                     </div>
                                 </div>
@@ -188,5 +194,11 @@ onMounted(getAgreementHandler);
 .agreement-status-label { font-size: 11px; border-radius: 50rem; padding: 2px 8px; color: #495057; background: #e9ecef; }
 .is-active .agreement-status-label { color: #146c43; background: #d1e7dd; }
 /* --------- конец нового кода chat */
+.agreement-switches { display: grid; gap: 6px; container-type: inline-size; }
+.agreement-switches.with-office { grid-template-columns: minmax(0, 2fr) minmax(90px, 1fr); }
+.office-control { margin: 0; cursor: pointer; }
+@container (max-width: 290px) {
+    .agreement-switches.with-office > .agreement-status-control { grid-column: 1 / -1; }
+}
 </style>
 
