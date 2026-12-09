@@ -1,6 +1,6 @@
 <!-- новый код chat: табель выбранной книги наряд-заданий -->
 <template>
-    <section>
+    <section class="work-order-timesheet">
         <header class="d-flex align-items-center flex-wrap gap-2 mb-3">
             <h2 class="fs-5 mb-0">Табель по книге</h2>
             <span v-if="book" class="ms-auto">{{ monthLabel }}</span>
@@ -134,6 +134,7 @@ watch([() => route.params.id, () => route.params.bookId, retry], async ([id, boo
 </script>
 
 <style scoped>
+.work-order-timesheet { font-family: var(--bs-body-font-family); }
 .book-sheet { overflow:hidden; }
 .shift-legend { display:flex; flex-wrap:wrap; align-items:center; gap:5px 14px; padding:8px 12px; font-size:12px; border-bottom:1px solid var(--bs-border-color); }
 .legend-item { display:inline-flex; align-items:center; gap:5px; }
