@@ -100,13 +100,15 @@ const formData = reactive({
 });
 
 const {canSelectOffice,refreshOffice}=useAgreementOffice(formData,route.params.id); // новый код chat: BRM-2
+const originalOffice = ref(false); // новый код chat: меняем назначение только по явному выбору
 const getAgreementHandler = async() =>{
     // новый код chat: блокируем форму до загрузки исходных данных
     isLoading.value = true; isLoaded.value = false; errorMessage.value = '';
     try{
         const res = await api.get(`/agreements/${route.params.id}`)
 
-        formData.is_office = !!res.data.is_office // новый код chat: BRM-2
+        originalOffice.value = !!res.data.is_office;
+        formData.is_office = originalOffice.value;
         formData.id = res.data.ID
         formData.name = res.data.name
         formData.short_name = res.data.short_name
@@ -131,7 +133,9 @@ const updateAgreementHandler = async() => {
     if (isSubmit.value || isLoading.value || !isLoaded.value) return;
     isSubmit.value = true; errorMessage.value = '';
     try {
-        await api.post(`/agreements/update/${route.params.id}`, formData);
+        const payload = {...formData};
+        if (!canSelectOffice.value || payload.is_office === originalOffice.value) delete payload.is_office;
+        await api.post(`/agreements/update/${route.params.id}`, payload);
         await router.push({name:'agreements'});
     } catch (err) {
         errorMessage.value = requestError(err);
