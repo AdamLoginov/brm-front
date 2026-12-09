@@ -1,14 +1,12 @@
+<!-- новый код chat: оформление формы заказа -->
 <template>
-  <div class="container-fluid pt-3">
-    <div>
-        <h4>Выбор счета</h4>
-        <hr>
-    </div>
+  <div class="container-fluid py-3 order-form">
+<header class="order-heading"><h1>Счёт и материалы заказа</h1></header>
 
     <div>
         <form @submit.prevent="postOrderCheckHandler">
-            <div class="row px-3 text-list">
-                <div class="col-4">
+            <section class="order-card"><h2>Счёт</h2><div class="row g-2">
+                <div class="col-12 col-md-5">
                     <ul class="list-group">
                         <li v-for="attachment in attachments" :key="attachment.ID" class="list-group-item">
                             <div class="row align-items-center">
@@ -31,20 +29,20 @@
                     </ul>
                 </div>
     
-                <div class="col-8">
+                <div class="col-12 col-md-7">
                     <ul class="list-group">
                         <li class="list-group-item">
-                            <input v-model="check" class="form-control form-control-sm" type="text" placeholder="Выберите файл со счетом" disabled>
+                            <label class="form-label" for="order-invoice">Файл счёта</label><input id="order-invoice" v-model="check" class="form-control form-control-sm" type="text" placeholder="Выберите файл со счетом" disabled>
                         </li>
                         <li class="list-group-item">
-                            <input v-model="formData.comment" class="form-control form-control-sm" type="text" placeholder="Комментарий к заказу">
+                            <label class="form-label" for="order-comment">Комментарий к заказу</label><input id="order-comment" v-model="formData.comment" class="form-control form-control-sm" type="text" placeholder="Комментарий к заказу">
                         </li>
                     </ul>
                 </div>
             </div>
     
-            <div>
-                <ul class="list-group p-3">
+            </section><div class="order-card"><h2>Материалы заказа</h2>
+                <ul class="list-group">
                     <li class="list-group-item">
                         <div class="row">
                             <div class="col-2 fw-bold">Cмета | № по смете</div>
@@ -77,7 +75,7 @@
                 </ul>
             </div>
 
-            <div class="d-flex justify-content-end px-3">
+            <div class="d-flex justify-content-end">
                 <button type="submit" class="btn btn-primary btn-sm" :disabled="isSubmit">Отправить</button>
             </div>
         </form>
@@ -150,8 +148,12 @@ const getOrderDetailHandler = async()=>{
 onMounted(getOrderDetailHandler);
 </script>
 
-<style>
-.text-list{
-    font-size: 14px;
-}
+<style scoped>
+/* новый код chat: компактные секции форм заказа */
+.order-form{font-size:13px;color:var(--bs-body-color)}
+.order-heading,.order-card{border:1px solid var(--bs-border-color);border-radius:.65rem;background:var(--bs-body-bg);padding:1rem;margin-bottom:.75rem}
+.order-heading h1{font-size:1.2rem;margin:0}
+.order-card h2{font-size:.98rem;margin:0 0 .8rem;font-weight:600}
+.order-form .form-label{font-size:13px;font-weight:600}
+.order-form .list-group-item{padding:.5rem .65rem;overflow-wrap:anywhere}
 </style>

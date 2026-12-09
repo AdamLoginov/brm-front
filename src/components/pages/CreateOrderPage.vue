@@ -1,34 +1,34 @@
+<!-- новый код chat: оформление формы заказа -->
 <template>
-    <div class="container-fluid pt-3">
-        <div class="pt-3">
-            <h4>Создать заказ</h4>
-        </div>
-        <hr>
-        <div class="col-6">
+    <div class="container-fluid py-3 order-form">
+        <header class="order-heading">
+            <h1>Создать заказ</h1>
+        </header>
+        <div class="order-card">
             <form @submit.prevent="SendOrderHandler">
                 <div class="mb-3">
                     <div class="mb-3">
-                        <label for="exampleFormControlInput1" class="form-label">Email address</label>
-                        <div class="input-group">
-                            <input v-model="formEmail.emailMenager" type="email" class="form-control" placeholder="Выберите почту" disabled readonly>
+                        <label for="order-email" class="form-label">Почта получателя</label>
+                        <div class="input-group input-group-sm">
+                            <input id="order-email" v-model="formEmail.emailMenager" type="email" class="form-control form-control-sm" placeholder="Выберите почту" disabled readonly>
                             <button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#offcanvasRight" aria-controls="offcanvasRight">Выбрать почту</button>
                         </div>
                     </div>
                 </div>
                 <div class="mb-3">
                     <label for="exampleFormControlTextarea1" class="form-label">Текст сообщения</label>
-                    <textarea v-model="formData.message" class="form-control" id="exampleFormControlTextarea1" rows="3"></textarea>
+                    <textarea v-model="formData.message" class="form-control form-control-sm" id="exampleFormControlTextarea1" rows="3"></textarea>
                 </div>
-                <div class="col-12">
-                    <button type="submit" class="btn btn-primary" :disabled="isSubmit">
+                <div class="d-flex justify-content-end">
+                    <button type="submit" class="btn btn-primary btn-sm" :disabled="isSubmit">
                         {{isSubmit ? 'Отправка...' : 'Отправить'}}
                     </button>
                 </div>
             </form>
         </div>
 
-        <div>
-            <h5>Материалы для заказа</h5>
+        <div class="order-card">
+            <h2>Материалы для заказа</h2>
 
                 <div class="list-group">
 
@@ -45,13 +45,13 @@
                         <div class="col-7">{{ material.Name }}</div>
                         <div class="col-1">{{ material.TypeUnit }}</div>
                         <div class="col-2">
-                            <div class="input-group">
-                                <input v-if="getSendItem(material.ID)" v-model.number="getSendItem(material.ID).quantity" type="number" step="0.01" class="form-control">
+                            <div class="input-group input-group-sm">
+                                <input v-if="getSendItem(material.ID)" v-model.number="getSendItem(material.ID).quantity" type="number" step="0.01" class="form-control form-control-sm">
                                 <span class="input-group-text" id="basic-addon1">{{ material.Quantity }}</span>
                             </div>
                         </div>
                         <div class="col-1 text-center">
-                            <button type="button" class="btn btn-outline-danger" @click="DeleteMaterialOrder(material.ID)">
+                            <button type="button" class="btn btn-outline-danger btn-sm" aria-label="Убрать материал" @click="DeleteMaterialOrder(material.ID)">
                                 <i class="bi bi-trash"></i>
                             </button>
                         </div>
@@ -61,9 +61,8 @@
 
 
         </div>
-        <hr>
-        <div>
-            <h5>Материалы</h5>
+        <div class="order-card">
+            <h2>Материалы</h2>
             <div class="list-group">
                 <div class="list-group-item d-flex">
                     <div class="col-2">
@@ -266,6 +265,12 @@
     });
 </script>
 
-<style>
-
+<style scoped>
+/* новый код chat: компактные секции форм заказа */
+.order-form{font-size:13px;color:var(--bs-body-color)}
+.order-heading,.order-card{border:1px solid var(--bs-border-color);border-radius:.65rem;background:var(--bs-body-bg);padding:1rem;margin-bottom:.75rem}
+.order-heading h1{font-size:1.2rem;margin:0}
+.order-card h2{font-size:.98rem;margin:0 0 .8rem;font-weight:600}
+.order-form .form-label{font-size:13px;font-weight:600}
+.order-form .list-group-item{padding:.5rem .65rem;overflow-wrap:anywhere}
 </style>
