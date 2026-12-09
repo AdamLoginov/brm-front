@@ -1,95 +1,44 @@
+<!-- новый код chat: компактный список заказов договора -->
 <template>
-    <div class="container-fluid pt-3">
-
-        <div>
-            <div>
-                <h4>Заказы</h4>
-            </div>
-
-            <div>
-                <router-link :to="{name:'order-create', params:{id: route.params.id}}">Сделать новый заказ</router-link>
-            </div>
-            <hr>
-        </div>
-
-        <div class="pt-3">
-            <div class="list-group">
-                <div class="list-group-item d-flex">
-
-                    <div class="col-md-1 d-flex align-items-center fw-semibold">
-                            <div class="col-md-3">#</div>
-                            <div class="col-md-9 d-flex justify-content-center ">Статус</div>
-                    </div>
-
-                    <div class="col-md-1 d-flex align-items-center fw-semibold">Дата</div>
-                    <div class="col-md-1 d-flex align-items-center fw-semibold">Компания</div>
-                    <div class="col-md-2 d-flex align-items-center fw-semibold">Email</div>
-                    <div class="col-md-5 d-flex align-items-center fw-semibold">Тект сообщения</div>
-                </div>
-
-                <div v-for="order, index in orders" :key="order.ID" class="list-group-item text-list">
-                    <div class="d-flex">
-                        <div class="col-md-1 d-flex">
-                            <div class="col-md-2 d-flex align-items-center">{{ index + 1 }}</div>
-                            <div class="col-md-10 d-flex align-items-center justify-content-center  ">
-                                <div :class="['d-inline-block border rounded-4 py-1 px-1', order.is_paid ? 'border-success text-success' : 
-                                order.status ? 'border-danger text-danger' : 'border-warning text-warning']" style="font-size: 10px; line-height: 1;">
-                                    <div class="d-flex align-items-center">
-                                        {{ order.is_paid? 'Оплачено' : order.status ? 'Счет нет' : 'Ожидание' }}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        
-
-                        <div class="col-md-1 d-flex align-items-center">{{ getOnlyDate(order.CreatedAt) }}</div>
-                        <div class="col-md-1 d-flex align-items-center">{{ order.manager_card.suppliers.Name }}</div>
-                        <div class="col-md-2 d-flex align-items-center text-truncate">{{ order.manager_card.email }}</div>
-                        <div class="col-md-5 d-flex align-items-center">{{ order.message }}</div>
-                        
-                        <div class="col-md-1">
-                            <button class="btn btn-primary btn-sm" type="button" data-bs-toggle="collapse" 
-                                :data-bs-target="`#collapse-${order.ID}`" aria-expanded="false"  style="font-size: 12px;">
-                                Материалы
-                            </button>
-                        </div>
-
-                        <div class="col-1 d-flex align-items-center justify-content-center">
-                                <a class="text-dark" type="button" data-bs-toggle="dropdown" aria-expanded="false">
-                                    <i class="bi bi-three-dots-vertical"></i>
-                                </a>
-                                <ul class="dropdown-menu">
-                                    <li v-if="!order.is_paid && !order.status"><a class="dropdown-item" type="button" @click="postPaidOrderHandler(index, order.ID)">Оплачено</a></li>
-                                    <li v-if="order.status"><router-link :to="{name: 'order-check', params:{id:order.ID}}" class="dropdown-item">Добавить счет</router-link></li>
-                                    <li class="border-top"><a class="dropdown-item" type="button">Редактировать</a></li>
+    <div class="container-fluid py-3 orders">
+        <header class="border rounded-3 bg-white p-3 mb-3 d-flex align-items-center justify-content-between gap-2">
+            <h1 class="h5 mb-0">Заказы</h1>
+            <RouterLink class="btn btn-primary btn-sm" :to="{name:'order-create',params:{id:route.params.id}}">Создать заказ</RouterLink>
+        </header>
+        <section class="border rounded-3 bg-white">
+            <p v-if="loading || error || !orders.length" class="p-3 m-0 text-secondary" role="status">{{ loading ? 'Загрузка заказов…' : error || 'Заказов пока нет' }}</p>
+            <div v-else class="table-responsive">
+                <table class="table align-middle mb-0">
+                    <thead class="table-light"><tr><th>№</th><th>Наименование</th><th>Статус</th><th>Дата</th><th>Компания</th><th>Email</th><th><span class="visually-hidden">Действия</span></th></tr></thead>
+                    <tbody><template v-for="(order,index) in orders" :key="order.ID">
+                        <tr><td class="text-nowrap">{{ index+1 }}</td>
+                            <td class="name"><button class="btn btn-link p-0 text-start" :aria-expanded="opened===order.ID" @click="toggle(order.ID)">{{ order.message || 'Заказ № '+order.ID }}</button></td>
+                            <td><span class="border rounded-pill px-2 text-nowrap" :class="order.is_paid?'text-success':order.status?'text-danger':'text-warning-emphasis'">{{ order.is_paid?'Оплачено':order.status?'Счёт отсутствует':'Ожидание' }}</span></td>
+                            <td class="text-nowrap">{{ getOnlyDate(order.CreatedAt) }}</td><td>{{ order.manager_card?.suppliers?.Name || '—' }}</td><td>{{ order.manager_card?.email || '—' }}</td>
+                            <td class="text-end"><div class="dropdown">
+                                <button class="btn btn-sm px-1" data-bs-toggle="dropdown" data-bs-config='{"popperConfig":{"strategy":"fixed"}}' aria-expanded="false" :aria-label="'Действия с заказом № '+order.ID"><i class="bi bi-three-dots-vertical"></i></button>
+                                <ul class="dropdown-menu dropdown-menu-end">
+                                    <li><button class="dropdown-item" @click="toggle(order.ID)">Материалы</button></li>
+                                    <li v-if="!order.is_paid && !order.status"><button class="dropdown-item" @click="postPaidOrderHandler(index,order.ID)">Оплачено</button></li>
+                                    <li v-if="order.status"><RouterLink class="dropdown-item" :to="{name:'order-check',params:{id:order.ID}}">Добавить счёт</RouterLink></li>
+                                    <li><RouterLink class="dropdown-item" :to="{name:'order-check',params:{id:order.ID}}">Редактировать</RouterLink></li>
                                 </ul>
-                        </div>
-
-                    </div>
-
-                    <div class="collapse" :id="`collapse-${order.ID}`">
-                        <hr>
-                        <div v-for="material, index in order.materials" :key="material.ID" class="row mb-1 px-3">
-                            <div class="col-md-1 d-flex justify-content-end">{{ index+1 }}</div>
-                            <div class="col-md-6">{{ material.materials.Name }}</div>
-                            <div class="col-md-1">{{ material.quantity }} {{ material.materials.TypeUnit }}</div>
-                            <div class="col-md-1 d-flex justify-content-center">{{ material.price_order ? material.price_order : '-' }}</div>
-                            <div class="col-md-3">{{ material.comment }}</div>
-                        </div>
-                        <div v-if="order.comment" class="px-4 pt-3">
-                            <div class="alert alert-success">
-                                <div class="fw-semibold">Коментарий: <span class="fw-normal fst-italic">{{ order.comment }}</span></div>
-                            </div>
-                        </div>
-                    </div>
-
-                </div>
-            </div>   
-        </div>
-
+                            </div></td>
+                        </tr>
+                        <tr v-if="opened===order.ID"><td colspan="7" class="bg-light p-3">
+                            <strong>Материалы</strong>
+                            <ul class="list-group list-group-flush mt-1"><li v-for="m in order.materials" :key="m.ID" class="list-group-item px-0 bg-transparent">
+                                {{ m.materials?.Name }} · {{ m.quantity }} {{ m.materials?.TypeUnit }} · {{ m.price_order || '—' }} <span v-if="m.comment">· {{ m.comment }}</span>
+                            </li></ul>
+                            <span v-if="!order.materials?.length">Материалов пока нет</span>
+                            <p v-if="order.comment" class="mb-0 mt-2">Комментарий: {{ order.comment }}</p>
+                        </td></tr>
+                    </template></tbody>
+                </table>
+            </div>
+        </section>
     </div>
 </template>
-
 <script setup>
 import { useRoute } from 'vue-router';
 import api from '../../api';
@@ -98,6 +47,10 @@ import { formatDate } from '../../utils/date';
 
 const route = useRoute();
 const orders = ref([]);
+const opened = ref(null);
+const loading = ref(true);
+const error = ref("");
+function toggle(id){opened.value = opened.value===id ? null : id;}
 
 const getOnlyDate = (time) =>{
     try{
@@ -124,15 +77,12 @@ const GetOrdersHandler = async()=>{
         orders.value = res.data.reverse();
         console.log(res.data);
     }catch(err){
-        console.log(err);
+        error.value = "Не удалось загрузить заказы.";
     }
 }
 
-onMounted(GetOrdersHandler);
+onMounted(async()=>{try{await GetOrdersHandler();}finally{loading.value=false;}});
 </script>
-
-<style>
-.text-list{
-    font-size: 16px;
-}
+<style scoped>
+.orders table{font-size:13px}.orders th,.orders td{padding:.55rem .7rem}.orders .name{width:44%;min-width:12rem}.name button{font:inherit;overflow-wrap:anywhere}.orders td{overflow-wrap:anywhere}
 </style>
