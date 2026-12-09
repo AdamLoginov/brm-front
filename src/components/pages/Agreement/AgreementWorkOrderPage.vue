@@ -27,10 +27,10 @@
                                 <td>{{ quantityDisplay(row.worked, 2) }}</td>
                                 <td>{{ quantityDisplay(row.distributed, 2) }}</td>
                             </tr>
-                            <tr v-for="number in monthHours.shiftNumbers" :key="number">
+                            <tr v-for="number in row.shiftNumbers" :key="number">
                                 <th scope="row">№ {{ number }}</th>
-                                <td>{{ row.byShift.has(number) ? quantityDisplay(row.byShift.get(number).worked, 2) : '—' }}</td>
-                                <td>{{ row.byShift.has(number) ? quantityDisplay(row.byShift.get(number).distributed, 2) : '—' }}</td>
+                                <td>{{ quantityDisplay(row.byShift.get(number).worked, 2) }}</td>
+                                <td>{{ quantityDisplay(row.byShift.get(number).distributed, 2) }}</td>
                             </tr>
                         </tbody>
                     </table>

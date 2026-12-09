@@ -9,13 +9,13 @@ export function allocatedWorkHours(tasks, hoursOf = task => task.hours_not_speci
 // --------- конец нового кода chat
 // --------- новый код chat: месячные итоги в сотых долях часа по цехам и номерам смен
 export function summarizeWorkOrderHours(shiftsWithHours, workshops) {
-    const names = new Map(workshops.map(shop => [shop.ID, shop.name]));
+    // В справочнике могут быть цеха без записей в выбранном месяце.
     const createRow = (id, label) => ({id, label, worked: 0, distributed: 0, byShift: new Map()});
     const month = createRow(null, 'Всего за месяц');
-    const shops = new Map();
+    const shops = new Map(workshops.map(shop => [shop.ID, createRow(shop.ID, shop.name)]));
     for (const {shift, worked, distributed} of shiftsWithHours) {
         const id = shift.workshop_id;
-        if (!shops.has(id)) shops.set(id, createRow(id, names.get(id) || `Цех № ${id}`));
+        if (!shops.has(id)) shops.set(id, createRow(id, `Цех № ${id}`));
         for (const row of [month, shops.get(id)]) {
             row.worked += worked;
             row.distributed += distributed;
@@ -26,7 +26,7 @@ export function summarizeWorkOrderHours(shiftsWithHours, workshops) {
         }
     }
     const sortedShops = [...shops.values()].sort((a, b) => a.label.localeCompare(b.label, 'ru', {numeric: true}) || a.id - b.id);
-    return {rows: [month, ...sortedShops], shiftNumbers: [...month.byShift.keys()].sort((a, b) => a - b)};
+    return {rows: [month, ...sortedShops].map(row => ({ ...row, shiftNumbers: [...row.byShift.keys()].sort((a, b) => a - b) }))};
 }
 // --------- конец нового кода chat
 export const quantityText = (value, digits = 3) => {
