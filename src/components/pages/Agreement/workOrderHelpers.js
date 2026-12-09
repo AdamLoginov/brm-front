@@ -54,7 +54,7 @@ export function buildWorkOrderTimesheet(book) {
     let total = 0;
     for (const shift of book.shifts || []) {
         for (const entry of shift.employees || []) {
-            const id = entry.employee_card_id;
+            const id = entry.employee_card_id || 'external:' + entry.employee_name;
             if (!employees.has(id)) {
                 employees.set(id, { id, name: entry.employee_name, days: new Map(), total: 0 });
             }

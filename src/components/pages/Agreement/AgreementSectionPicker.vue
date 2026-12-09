@@ -16,14 +16,7 @@
 <script setup>
 defineProps({modelValue:{type:Number,default:0}});
 defineEmits(['update:modelValue']);
-const groups=[
-    {bit:1,title:'Табель и расчёты',pages:'Табель договора, начисления, суточные, авансы, алименты, штрафы, расходы, премии, долги'},
-    {bit:2,title:'Работы и склад',pages:'Книга наряд-заданий, табель по книге, ведомости объёмов, склад, документы'},
-    {bit:4,title:'Контакты',pages:'Контакты договора'},
-    {bit:8,title:'Инструменты',pages:'Инструменты, СИЗ, расходники'},
-    {bit:16,title:'Заказы',pages:'Список и создание заказов'},
-    {bit:32,title:'Сметы',pages:'Список и создание смет'},
-];
+import { agreementSectionGroups as groups } from './agreementSectionGroups';
 </script>
 <style scoped>
 h2{display:flex;align-items:center;gap:9px;margin:0;padding:14px 18px;font-size:15px;font-weight:600;background:#f8f9fa;border-bottom:1px solid var(--bs-border-color)}

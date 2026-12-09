@@ -77,7 +77,7 @@
                     <h5><i class="bi bi-people me-2" aria-hidden="true"></i>Сотрудники и часы</h5>
                     <table v-if="shift.employees.length" class="shift-employee-table">
                         <thead><tr><th scope="col">Сотрудник</th><th scope="col">Часы</th></tr></thead>
-                        <tbody><tr v-for="employee in shift.employees" :key="employee.ID"><td :title="employee.employee_name">{{ compactEmployeeName(employee.employee_name) }}<small v-if="!refs.employees.some(e=>e.ID===employee.employee_card_id)" class="d-block text-secondary">Больше не закреплён за договором</small></td><td>{{ quantityDisplay(employee.hours_hundredths,2) }}</td></tr></tbody>
+                        <tbody><tr v-for="employee in shift.employees" :key="employee.ID"><td :title="employee.employee_name">{{ compactEmployeeName(employee.employee_name) }}<small v-if="!employee.employee_card_id" class="d-block text-secondary">Внешний сотрудник</small><small v-else-if="!refs.employees.some(e=>e.ID===employee.employee_card_id)" class="d-block text-secondary">Больше не закреплён за договором</small></td><td>{{ quantityDisplay(employee.hours_hundredths,2) }}</td></tr></tbody>
                     </table>
                     <p v-else class="text-secondary mb-0">Сотрудники не указаны.</p>
                 </section>
@@ -118,7 +118,7 @@
 import WorkOrderImportModal from './WorkOrderImportModal.vue';
 import {nextTick} from 'vue'; // новый код chat: переход к работе после загрузки книги
 const importOpen=ref(false); // новый код chat: только загрузка журнала
-const importSaved=async warning=>{importOpen.value=false;notice.value=warning||'Данные из Excel сохранены.';await loadBook();};
+const importSaved=async warning=>{importOpen.value=false;notice.value=warning||'Данные из Excel сохранены.';await loadReferences();await loadBook();};
 // --------- конец нового кода chat
 import {ref,computed,inject,watch,onBeforeUnmount} from 'vue';import {useRoute,useRouter,onBeforeRouteLeave,onBeforeRouteUpdate} from 'vue-router';import api from '../../../api';import WorkOrderBookModal from './WorkOrderBookModal.vue';import WorkOrderReferenceModal from './WorkOrderReferenceModal.vue';import WorkOrderShiftComponent from './WorkOrderShiftComponent.vue';import {emptyWorkReferences,quantityDisplay,workError,workQuantity} from './workOrderHelpers'; // новый код chat: объёмы до тысячных
 import { selectedWorkOrderBookKey } from './agreementNavigation'; // новый код chat
@@ -249,7 +249,7 @@ async function openSelectedBook() {
 }
 const created=async b=>{createOpen.value=false;books.value.unshift(b);bookID.value=b.ID;await openSelectedBook();};
 // --------- конец нового кода chat
-const saved=async warning=>{editor.value=null;notice.value=warning||'';await loadBook();};
+const saved=async warning=>{editor.value=null;notice.value=warning||'';await loadReferences();await loadBook();};
 const removeShift=async shift=>{if(!confirm('Удалить запись смены, сотрудников и работы? Материалы вернутся на склад.'))return;deleting.value=true;try{await api.delete(`/agreements/${agreementID.value}/work-orders/shifts/${shift.ID}`,{params:{version:shift.version}});await loadBook();}catch(e){error.value=workError(e);}finally{deleting.value=false;}};
 const canLeave=()=>!editor.value||confirm('Покинуть книгу без сохранения открытой формы?');onBeforeRouteLeave(canLeave);onBeforeRouteUpdate(canLeave);
 watch(()=>route.fullPath,async path=>{

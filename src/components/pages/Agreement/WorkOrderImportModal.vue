@@ -29,8 +29,12 @@
                 </article>
             </div>
             <div v-if="report.stock.length" class="mt-3"><h3 class="fs-6">Остатки материалов</h3><div class="table-responsive"><table class="table table-sm"><thead><tr><th>Материал / цех / единица</th><th>Было</th><th>Будет</th></tr></thead><tbody><tr v-for="row in report.stock" :key="row.name"><td>{{ row.name }}</td><td>{{ row.before }}</td><td>{{ row.after }}</td></tr></tbody></table></div></div>
+            <label v-if="report.new_guests?.length" class="d-block alert alert-warning">
+                <input v-model="approveGuests" type="checkbox" class="form-check-input me-2" :disabled="busy">
+                Создать внешних сотрудников договора: {{ report.new_guests.join(', ') }}
+            </label>
             <p v-if="report.token" class="text-secondary mt-3 mb-2">Пока ничего не сохранено. Подтверждение применит весь показанный список, включая удаления.</p>
-            <button v-if="report.token&&report.changes.length&&!report.errors.length" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="confirmImport">{{ busy ? 'Сохранение…' : 'Подтвердить импорт' }}</button>
+            <button v-if="report.token&&report.changes.length&&!report.errors.length" type="button" class="btn btn-primary btn-sm" :disabled="busy || (report.new_guests?.length && !approveGuests)" @click="confirmImport">{{ busy ? 'Сохранение…' : 'Подтвердить импорт' }}</button>
         </section>
     </WorkOrderDialog>
 </template>
@@ -42,7 +46,8 @@ import { workError } from './workOrderHelpers';
 const props=defineProps({ agreementId:[String,Number], book:Object });
 const emit=defineEmits(['close','saved']);
 const file=ref(null),busy=ref(false),error=ref(''),report=ref(null); // новый код chat: общий журнал
-const reset=()=>{report.value=null;error.value='';};
+const approveGuests=ref(false);
+const reset=()=>{approveGuests.value=false;report.value=null;error.value='';};
 const chooseFile=event=>{reset();file.value=event.target.files?.[0]||null;if(file.value&&file.value.size>10*1024*1024){error.value='Максимальный размер файла — 10 МБ';file.value=null;}};
 const count=action=>report.value?.changes.filter(c=>c.action===action).length||0;
 const actionLabel=action=>({create:'Добавить',update:'Изменить',delete:'Удалить'}[action]);

@@ -25,6 +25,14 @@
                 <small v-if="copyNotice" class="d-block px-2 pb-2 text-secondary" role="status">{{ copyNotice }}</small>
                 <!-- --------- конец нового кода chat -->
                 <div class="px-2 pb-2"><MultiSelect v-model="selectedEmployeeIDs" :options="employeeOptions" :label-key="option=>shortEmployeeName(option.ID)" search-key="label" plain-selection placeholder="Выберите сотрудников" search-placeholder="Поиск по ФИО" aria-labelledby="shift-employees-label" /></div> <!-- новый код chat: фамилия и инициалы, поиск по полному ФИО -->
+                <div class="px-2 pb-2">
+                    <button v-if="!addingGuest" class="btn btn-sm btn-outline-secondary" type="button" @click="addingGuest=true">Добавить по ФИО</button>
+                    <div v-else class="input-group input-group-sm">
+                        <input v-model="guestName" class="form-control" aria-label="Полное ФИО внешнего сотрудника" placeholder="Полное ФИО" @keydown.enter.prevent="addGuest">
+                        <button class="btn btn-outline-primary" type="button" @click="addGuest">Добавить</button>
+                        <button class="btn btn-outline-secondary" type="button" aria-label="Отмена" @click="addingGuest=false">×</button>
+                    </div>
+                </div>
                 <div v-if="form.employees.length" class="shift-employees-table">
                     <table class="table table-sm align-middle mb-0">
                         <thead><tr><th class="text-center" style="width:28px">№</th><th>Сотрудник</th><th style="width:66px">Часы</th><th style="width:28px"></th></tr></thead>
@@ -61,7 +69,21 @@
 <script setup>
 import {reactive,ref,computed,nextTick} from 'vue';import api from '../../../api';import MultiSelect from '../../MultiSelect.vue';import QuantityInputComponent from '../../QuantityInputComponent.vue';import WorkOrderTaskComponent from './WorkOrderTaskComponent.vue';import {workError,quantityText,quantityDisplay,scaledQuantity,employeeName,workQuantity,allocatedWorkHours} from './workOrderHelpers'; // новый код chat
 const props=defineProps({agreementId:[String,Number],dayId:Number,date:String,shift:Object,refs:Object,materials:Array});const emit=defineEmits(['saved','close']);const busy=ref(false),error=ref('');
-const form=reactive({day_id:props.dayId,workshop_id:props.shift?.workshop_id||0,number:props.shift?.number||1,version:props.shift?.version||0,employees:(props.shift?.employees||[]).map(e=>({employee_card_id:e.employee_card_id,hours:quantityText(e.hours_hundredths,2)})),tasks:(props.shift?.tasks||[]).map(t=>({block_id:t.block_id||props.refs.positions.find(p=>p.ID===t.position_id)?.block_id||0,position_id:t.position_id,accounted:!!t.accounted,name:t.name,unit_id:t.unit_id,quantity_precision:workQuantity(t)%10 ? 3 : 2,quantity:workQuantity(t)?quantityText(workQuantity(t),3):'',hours:t.hours_not_specified?'':quantityText(t.hours_hundredths,2),materials:t.materials.map(m=>({material_id:m.material_id,quantity:quantityText(m.quantity_thousandths)}))}))}); // новый код chat: пустой объём остаётся пустым при редактировании
+const addingGuest=ref(false),guestName=ref(''),draftGuests=ref([]);
+const externalKey=name=>'external:'+name;
+const participantKey=e=>e.employee_card_id || externalKey(e.employee_name);
+function addGuest(){
+    const name=guestName.value.trim().replace(/\s+/g,' ');
+    if(!/^[\p{L}’'\-]{2,}(?: [\p{L}’'\-]{2,})+$/u.test(name) || name.length>180){
+        error.value='Укажите фамилию и полное имя внешнего сотрудника.';return;
+    }
+    const existing=employeeOptions.value.find(option=>typeof option.ID==='string' && option.label.localeCompare(name,'ru',{sensitivity:'base'})===0);
+    const id=existing?.ID || externalKey(name);
+    if(!existing) draftGuests.value.push(name);
+    if(!form.employees.some(row=>row.employee_card_id===id)) form.employees.push({employee_card_id:id,hours:''});
+    addingGuest.value=false;guestName.value='';error.value='';
+}
+const form=reactive({day_id:props.dayId,workshop_id:props.shift?.workshop_id||0,number:props.shift?.number||1,version:props.shift?.version||0,employees:(props.shift?.employees||[]).map(e=>({employee_card_id:participantKey(e),hours:quantityText(e.hours_hundredths,2)})),tasks:(props.shift?.tasks||[]).map(t=>({block_id:t.block_id||props.refs.positions.find(p=>p.ID===t.position_id)?.block_id||0,position_id:t.position_id,accounted:!!t.accounted,name:t.name,unit_id:t.unit_id,quantity_precision:workQuantity(t)%10 ? 3 : 2,quantity:workQuantity(t)?quantityText(workQuantity(t),3):'',hours:t.hours_not_specified?'':quantityText(t.hours_hundredths,2),materials:t.materials.map(m=>({material_id:m.material_id,quantity:quantityText(m.quantity_thousandths)}))}))}); // новый код chat: пустой объём остаётся пустым при редактировании
 const initial=JSON.stringify(form);const cancel=()=>{if(JSON.stringify(form)===initial||confirm('Закрыть форму без сохранения изменений?'))emit('close');};
 // --------- новый код chat: копирование работает и через границу месяца, без дублей и потери введённых часов
 const copyingEmployees=ref(false),copyNotice=ref('');
@@ -80,20 +102,20 @@ const copyPreviousEmployees=async()=>{
         const previousDay=detail.days.find(row=>row.date===previousDate);
         const source=detail.shifts.find(row=>row.day_id===previousDay?.ID&&row.workshop_id===form.workshop_id&&row.number===form.number);
         if(!source?.employees.length){copyNotice.value=`За ${label} нет сотрудников в этом цехе и смене № ${form.number}.`;return;}
-        const current=new Set(props.refs.employees.map(row=>row.ID));
+        const current=new Set([...props.refs.employees.map(row=>row.ID), ...(props.refs.external_employees||[]).map(row=>externalKey(row.name))]);
         const existing=new Set(form.employees.map(row=>row.employee_card_id));
         let added=0,skipped=0;
         for(const employee of source.employees){
-            if(existing.has(employee.employee_card_id))continue;
-            if(!current.has(employee.employee_card_id)){skipped++;continue;}
-            form.employees.push({employee_card_id:employee.employee_card_id,hours:quantityText(employee.hours_hundredths,2)});
-            existing.add(employee.employee_card_id);added++;
+            if(existing.has(participantKey(employee)))continue;
+            if(!current.has(participantKey(employee))){skipped++;continue;}
+            form.employees.push({employee_card_id:participantKey(employee),hours:quantityText(employee.hours_hundredths,2)});
+            existing.add(participantKey(employee));added++;
         }
         copyNotice.value=`За ${label} добавлено сотрудников: ${added}. Их часы можно изменить. Ранее введённые строки сохранены.${skipped?` Пропущено больше не закреплённых за договором: ${skipped}.`:''}`;
     }catch(e){error.value=workError(e);}finally{copyingEmployees.value=false;}
 };
 // --------- конец нового кода chat
-const employeeOptions=computed(()=>{const rows=new Map(props.refs.employees.map(e=>[e.ID,{ID:e.ID,label:employeeName(e)}]));for(const e of props.shift?.employees||[])if(!rows.has(e.employee_card_id))rows.set(e.employee_card_id,{ID:e.employee_card_id,label:e.employee_name+' (переведён)'});return [...rows.values()].sort((a,b)=>a.label.localeCompare(b.label,'ru'));});
+const employeeOptions=computed(()=>{const rows=new Map(props.refs.employees.map(e=>[e.ID,{ID:e.ID,label:employeeName(e)}]));for(const name of [...(props.refs.external_employees||[]).map(g=>g.name),...draftGuests.value])rows.set(externalKey(name),{ID:externalKey(name),label:name});for(const e of props.shift?.employees||[])if(e.employee_card_id && !rows.has(e.employee_card_id))rows.set(e.employee_card_id,{ID:e.employee_card_id,label:e.employee_name+' (переведён)'});return [...rows.values()].sort((a,b)=>a.label.localeCompare(b.label,'ru'));});
 // --------- новый код chat: смена выбора сохраняет часы оставшихся сотрудников
 const selectedEmployeeIDs = computed({
     get: () => form.employees.map(row => row.employee_card_id),
@@ -131,7 +153,8 @@ const save=async()=>{
         if(form.tasks.some(task=>task.materials.some(usage=>!availableMaterials.value.some(material=>material.ID===usage.material_id)))){
             error.value='Выберите материал текущего цеха в каждой строке.';return;
         } // новый код chat: проверка обязательного выбора
-        const payload={...form,tasks:form.tasks.map(({quantity_precision,...task})=>task)};
+        const employees=form.employees.map(row=>typeof row.employee_card_id==='string' ? {external_name:row.employee_card_id.slice('external:'.length),hours:row.hours} : row);
+        const payload={...form,employees,tasks:form.tasks.map(({quantity_precision,...task})=>task)};
         const url=`/agreements/${props.agreementId}/work-orders/shifts`;
         const res=props.shift?await api.patch(`${url}/${props.shift.ID}`,payload):await api.post(`${url}/create`,payload);
         emit('saved',res.data.warning);
