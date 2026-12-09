@@ -34,8 +34,8 @@
             </section>
 
             <!-- новый код chat: общий блок с внутренним разделением групп -->
-            <div class="detail-panel mt-3">
-            <section v-for="group in navigationGroups" :key="group.title" class="navigation-group p-3">
+            <div v-if="availableGroups.length" class="detail-panel mt-3">
+            <section v-for="group in availableGroups" :key="group.title" class="navigation-group p-3">
                 <h2 class="section-title mb-3">{{ group.title }}</h2>
                 <nav class="quick-navigation" :aria-label="group.title">
                     <router-link v-for="item in group.items" :key="item.route" :to="{name: item.route, params: {id: agreement.ID}}" class="quick-link">
@@ -46,7 +46,7 @@
             </div>
 
             <div class="row g-3 mt-0">
-                <div class="col-12">
+                <div v-if="canAccess(route.params.id,'orders')" class="col-12">
                     <section class="detail-panel">
                         <header class="section-heading"><h2>Заказы <span class="count">{{ agreement.orders.length }}</span></h2><router-link :to="{name: 'orders', params: {id: agreement.ID}}">Все заказы <i class="bi bi-arrow-right"></i></router-link></header>
                         <div v-if="agreement.orders.length" class="table-responsive">
@@ -64,14 +64,14 @@
                         <div v-else class="empty-state">Заказов пока нет</div>
                     </section>
                 </div>
-                <div class="col-12 col-lg-6">
+                <div v-if="canAccess(route.params.id,'tools')" class="col-12 col-lg-6">
                     <section class="detail-panel h-100">
                         <header class="section-heading"><h2>Инструменты <span class="count">{{ agreement.tools.length }}</span></h2><router-link :to="{name: 'agreement-tools', params: {id: agreement.ID}}">Все <i class="bi bi-arrow-right"></i></router-link></header>
                         <div v-for="tool in recent(agreement.tools)" :key="tool.ID" class="compact-row"><span class="record-number">{{ tool.ID }}</span><i class="bi bi-tools text-secondary"></i><span>{{ tool.name }}</span></div>
                         <div v-if="!agreement.tools.length" class="empty-state">Инструменты не добавлены</div>
                     </section>
                 </div>
-                <div class="col-12 col-lg-6">
+                <div v-if="canAccess(route.params.id,'estimates')" class="col-12 col-lg-6">
                     <section class="detail-panel h-100">
                         <header class="section-heading"><h2>Сметы <span class="count">{{ agreement.estimate.length }}</span></h2><router-link :to="{name: 'estimates', params: {id: agreement.ID}}">Все <i class="bi bi-arrow-right"></i></router-link></header>
                         <router-link v-for="estimate in recent(agreement.estimate)" :key="estimate.ID" :to="{name: 'estimate-detail', params: {id: estimate.ID}}" class="compact-row estimate-link"><span class="record-number">{{ estimate.ID }}</span><i class="bi bi-file-earmark-spreadsheet text-secondary"></i><span>{{ estimate.name }}</span><i class="bi bi-chevron-right ms-auto"></i></router-link>
@@ -86,13 +86,15 @@
 </template>
 
 <script setup>
-    import { onMounted, ref } from 'vue';
+    import { visibleGroups, canAccess } from '../../../utils/agreementAccess'; // новый код chat
+    import { computed, onMounted, ref } from 'vue';
     import api from '../../../api';
     import { useRoute, useRouter } from 'vue-router';
     import { formatDate, formatDateStr } from '../../../utils/date';
     import { navigationGroups } from './agreementNavigation'; // новый код chat: общие разделы навигации
 
     const route = useRoute();
+    const availableGroups = computed(()=>visibleGroups(navigationGroups, route.params.id)); // новый код chat
     const router = useRouter();
     const agreement = ref(null);
 
@@ -197,3 +199,4 @@
 }
 /* --------- конец нового кода chat */
 </style>
+

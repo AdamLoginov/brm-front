@@ -84,13 +84,14 @@
 </template>
 
 <script setup>
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import api from '../../api';
 import { onMounted, reactive, ref } from 'vue';
 import { formatDate } from '../../utils/date';
 import { downloadAttachment } from '../../utils/downloadAttachment';
 
 const route = useRoute();
+const router = useRouter(); // новый код chat: договор определяется по владельцу записи в API
 const apiBaseurl = api.defaults.baseURL
 
 const materials = ref({});
@@ -139,6 +140,7 @@ const getOrderDetailHandler = async()=>{
         console.log("[Приложения]: ", attachments.value);
         console.log("[Материалы]: ", materials.value);
     }catch(err){
+        if(err.response?.status===403){await router.replace({name:'access-denied'});return;}
         console.log(err);
     }
 }

@@ -30,6 +30,7 @@
                             <i class="bi bi-three-dots-vertical"></i>
                         </a>
                         <ul class="dropdown-menu">
+ <li><router-link class="dropdown-item" :to="{name: 'user-access', params:{id:user.ID}}">Права доступа</router-link></li> <!-- новый код chat -->
                             <li><router-link  class="dropdown-item" type="button" :to="{name: 'user-upload', params:{id: user.ID}}">Изменить</router-link></li>
                             <li><a class="dropdown-item text-danger" type="button" @click="deleteUserHandler(user.ID)">Удалить</a></li>
                         </ul>
@@ -86,3 +87,4 @@ onMounted(getAllUsershandler);
 <style>
 
 </style>
+

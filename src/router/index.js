@@ -1,3 +1,4 @@
+import { refreshAccess, canOpenRoute } from '../utils/agreementAccess'; // новый код chat
 import NotificationsPage from '../components/pages/NotificationsPage.vue'; // новый код chat: личные уведомления
 import AgreementSalaryDebtPage from '../components/pages/Agreement/AgreementSalaryDebtPage.vue'; // новый код chat
 import AgreementSalaryBonusPage from '../components/pages/Agreement/AgreementSalaryBonusPage.vue'; // новый код chat: вкладка премий
@@ -70,6 +71,8 @@ import AgreementSalaryPenaltyPage from '../components/pages/Agreement/AgreementS
 
 
 const routes = [
+ {path:"/users/:id/access",name:"user-access",component:()=>import("../components/pages/Users/UserAccessPage.vue"),meta:{requiresAuth:true}}, // новый код chat
+ {path:"/access-denied",name:"access-denied",component:()=>import("../components/pages/AccessDeniedPage.vue"),meta:{requiresAuth:true}}, // новый код chat
   { path:'/tasks', name:'tasks', component:() => import('../components/pages/Home/TasksPage.vue'), meta:{requiresAuth:true} }, // новый код chat
   // новый код chat: сводная проверка сведений и документов сотрудников
   { path: '/employeecards/completeness', name: 'employee-completeness', component: () => import('../components/pages/Employee/EmployeeCompletenessPage.vue'), meta: { requiresAuth: true } },
@@ -260,16 +263,20 @@ const router = createRouter({
   routes
 })
 
-router.beforeEach((to, from) => {
+router.beforeEach(async (to, from) => {
   const token = localStorage.getItem('user-token');
   
   if (to.meta.requiresAuth && !token) {
     return '/login';
   } 
   
+  // новый код chat: проверяем свежие права до загрузки страницы.
+  if (token && to.name !== 'access-denied') { try { await refreshAccess(); if (!canOpenRoute(to)) return {name:'access-denied'}; } catch { if (to.name !== 'user-access' && to.name !== 'users-all') return {name:'access-denied'}; } }
   if (to.path === '/login' && token) {
     return '/';
   }
 });
 
 export default router;
+
+

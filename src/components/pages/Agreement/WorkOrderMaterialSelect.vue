@@ -17,7 +17,7 @@ const selection = computed({
 });
 const materialLabel = material => {
     const number = material.nomenclature_number ? ` (${material.nomenclature_number})` : '';
-    return `${material.name}${number} · ${material.is_contractor ? 'подрядчика' : 'заказчика'} · доступно ${quantityDisplay(material.available)} ${props.unitName(material.unit_id)}`; // новый код chat
+    return `${material.name}${number} · ${material.is_contractor ? 'подрядчика' : 'заказчика'} ${material.available == null ? '' : `· доступно ${quantityDisplay(material.available)}`} ${props.unitName(material.unit_id)}`; // новый код chat
 };
 </script>
 <style scoped>
@@ -27,3 +27,4 @@ const materialLabel = material => {
 fieldset:disabled .material-picker { pointer-events: none; }
 </style>
 <!-- --------- конец нового кода chat -->
+

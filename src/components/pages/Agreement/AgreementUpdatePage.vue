@@ -16,7 +16,9 @@
                             <div class="agreement-form-body">
                                 <div><label for="agreement-name" class="form-label">Полное наименование договора</label><input id="agreement-name" v-model="formData.name" type="text" class="form-control form-control-sm" placeholder="Текущий ремонт оборудования"></div>
                                 <div><label for="agreement-short-name" class="form-label">Краткое наименование договора</label><input id="agreement-short-name" v-model="formData.short_name" type="text" class="form-control form-control-sm" placeholder="ГМЗ (Краснокаменск)"></div>
-                                <div><label for="agreement-number" class="form-label">Номер договора</label><input id="agreement-number" v-model="formData.number" type="text" class="form-control form-control-sm" placeholder="30-1168-33-77"></div>
+                                <!-- новый код chat: BRM-2, переключатель доступен только при свободном месте или у текущего офиса. -->
+ <label v-if="canSelectOffice" class="form-check"><input v-model="formData.is_office" class="form-check-input" type="checkbox"><span class="form-check-label">Офис</span></label>
+ <div><label for="agreement-number" class="form-label">Номер договора</label><input id="agreement-number" v-model="formData.number" type="text" class="form-control form-control-sm" placeholder="30-1168-33-77"></div>
                                 <!-- новый код chat: самостоятельный реквизит договора -->
                                 <div><label for="contract-date" class="form-label">Дата заключения</label><input id="contract-date" v-model="formData.contract_date" type="date" class="form-control form-control-sm"></div>
                             </div>
@@ -55,6 +57,7 @@
                         </section>
                     </div>
                 </div>
+                <AgreementSectionPicker class="mt-3" v-model="formData.disabled_groups" />
                 <div class="agreement-form-footer">
                     <button type="button" class="btn btn-sm btn-outline-secondary" @click="router.push({name:'agreements'})">Отмена</button>
                     <button type="submit" class="btn btn-primary btn-sm px-3"><span v-if="isSubmit" class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>{{ isSubmit ? 'Сохранение…' : 'Сохранить изменения' }}</button>
@@ -66,8 +69,10 @@
 <!-- --------- конец нового кода chat -->
 
 <script setup>
+import AgreementSectionPicker from './AgreementSectionPicker.vue'; // новый код chat: BRM-3
 import { onMounted, reactive, ref } from 'vue';
 import api from '../../../api';
+import { useAgreementOffice } from '../../../utils/agreementOffice'; // новый код chat: BRM-2
 import { useRoute, useRouter } from 'vue-router';
 
 const route = useRoute();
@@ -92,15 +97,24 @@ const formData = reactive({
     price:      0,
     date_end:   "",
     contract_date: "", // новый код chat
+        is_office: false, // новый код chat: BRM-2
+        disabled_groups: 0,
     status:     "Активный"
 });
 
+const {canSelectOffice,refreshOffice}=useAgreementOffice(formData,route.params.id); // новый код chat: BRM-2
+const originalOffice = ref(false); // новый код chat: меняем назначение только по явному выбору
+const originalGroups = ref(0); // новый код chat: сохраняем параллельный выбор разделов
 const getAgreementHandler = async() =>{
     // новый код chat: блокируем форму до загрузки исходных данных
     isLoading.value = true; isLoaded.value = false; errorMessage.value = '';
     try{
         const res = await api.get(`/agreements/${route.params.id}`)
 
+        originalOffice.value = !!res.data.is_office;
+        originalGroups.value = res.data.disabled_groups ?? 0;
+        formData.disabled_groups = originalGroups.value;
+        formData.is_office = originalOffice.value;
         formData.id = res.data.ID
         formData.name = res.data.name
         formData.short_name = res.data.short_name
@@ -125,10 +139,14 @@ const updateAgreementHandler = async() => {
     if (isSubmit.value || isLoading.value || !isLoaded.value) return;
     isSubmit.value = true; errorMessage.value = '';
     try {
-        await api.post(`/agreements/update/${route.params.id}`, formData);
+        const payload = {...formData};
+        if (payload.disabled_groups === originalGroups.value) delete payload.disabled_groups;
+        if (!canSelectOffice.value || payload.is_office === originalOffice.value) delete payload.is_office;
+        await api.post(`/agreements/update/${route.params.id}`, payload);
         await router.push({name:'agreements'});
     } catch (err) {
         errorMessage.value = requestError(err);
+            if(err.response?.status===409) await refreshOffice(); // новый код chat: BRM-2
     } finally {
         isSubmit.value = false;
     }
@@ -171,3 +189,4 @@ onMounted(getAgreementHandler);
 .is-active .agreement-status-label { color: #146c43; background: #d1e7dd; }
 /* --------- конец нового кода chat */
 </style>
+

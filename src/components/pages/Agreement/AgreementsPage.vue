@@ -35,8 +35,11 @@
             <strong>Договоры не найдены</strong>
             <span>{{ agreements.length ? 'Измените поисковый запрос или выберите другой статус.' : 'Создайте первый договор, чтобы начать работу.' }}</span>
         </div>
-        <div v-else class="row g-3">
-            <div v-for="agreement in filteredAgreements" :key="agreement.ID" class="col-12 col-md-6 col-xl-4">
+        <!-- новый код chat: BRM-2, группы формируются после общих фильтров. -->
+ <template v-else><template v-for="(group,groupIndex) in agreementGroups" :key="groupIndex">
+ <hr v-if="groupIndex > 0" class="office-divider">
+ <div class="row g-3">
+            <div v-for="agreement in group" :key="agreement.ID" class="col-12 col-md-6 col-xl-4">
                 <router-link :to="{name:'agreement', params:{id:agreement.ID}}" class="agreement-card">
                     <div class="agreement-card-heading">
                         <h2>{{ agreement.short_name || agreement.name || 'Без названия' }}</h2>
@@ -53,6 +56,7 @@
                 </router-link>
             </div>
         </div>
+        </template></template>
     </div>
 </template>
 <!-- --------- конец нового кода chat -->
@@ -61,6 +65,7 @@
 // --------- новый код chat: активные договоры по умолчанию при каждом открытии страницы
 import { computed, onMounted, ref } from 'vue';
 import api from '../../../api';
+import { filterAgreements, groupAgreements } from '../../../utils/agreementList'; // новый код chat: BRM-2
 import { formatDateStr } from '../../../utils/date';
 
 const agreements = ref([]);
@@ -68,15 +73,9 @@ const search = ref('');
 const status = ref('Активный');
 const loading = ref(false);
 const errorMessage = ref('');
-const normalize = value => String(value ?? '').toLocaleLowerCase('ru-RU').replaceAll('ё', 'е');
-const filteredAgreements = computed(() => {
-    const query = normalize(search.value.trim());
-    return agreements.value.filter(agreement => {
-        if (status.value && agreement.status !== status.value) return false;
-        return !query || [agreement.name, agreement.short_name, agreement.number, agreement.customer, agreement.address]
-            .some(value => normalize(value).includes(query));
-    });
-});
+// новый код chat: BRM-2, счётчик использует весь отфильтрованный список.
+const filteredAgreements=computed(()=>filterAgreements(agreements.value,search.value,status.value));
+const agreementGroups=computed(()=>groupAgreements(filteredAgreements.value));
 
 const GetAllAgreementsHandler = async() => {
     if (loading.value) return;
@@ -96,6 +95,7 @@ onMounted(GetAllAgreementsHandler);
 
 <style scoped>
 /* --------- новый код chat: компактные карточки и единая панель фильтров */
+.office-divider { border: 0; border-top: 1px solid var(--bs-border-color); opacity: 1; margin: 24px 0; } /* новый код chat: BRM-2 */
 .agreements-page { padding-top: 20px; padding-bottom: 24px; color: #000; font-size: 14px; }
 .agreements-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
 .agreements-heading h1 { font-size: 22px; font-weight: 600; margin: 0 0 6px; }
@@ -128,10 +128,12 @@ onMounted(GetAllAgreementsHandler);
 .agreements-empty > i { font-size: 26px; color: #495057; }
 .agreements-empty > span { font-size: 13px; }
 @media (max-width: 575px) {
-    .agreements-page { padding-top: 12px; }
+    .office-divider { border: 0; border-top: 1px solid var(--bs-border-color); opacity: 1; margin: 24px 0; } /* новый код chat: BRM-2 */
+.agreements-page { padding-top: 12px; }
     .agreements-search { min-width: 0; flex-basis: 100%; }
     .agreements-status-filter { flex: 1; }
     .agreements-filters { padding: 12px; }
 }
 /* --------- конец нового кода chat */
 </style>
+

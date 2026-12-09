@@ -40,7 +40,7 @@
                     <details v-for="item in checks" :key="item.key" class="attention-check">
                         <summary>{{ item.label }} <b>{{ item.format(sum(item.key)) }}</b></summary>
                         <template v-if="sum(item.key)">
-                            <router-link v-for="row in data.Rows.filter(r=>r[item.key])" :key="row.ID" :to="path(row,item.tab)" @click="remember(row,item.tab)">{{ row.Name }} · {{ item.format(row[item.key]) }}</router-link>
+                            <router-link v-for="row in data.Rows.filter(r=>r[item.key] && canAccess(r.ID,item.tab))" :key="row.ID" :to="path(row,item.tab)" @click="remember(row,item.tab)">{{ row.Name }} · {{ item.format(row[item.key]) }}</router-link>
                         </template>
                         <small v-else>Нет за выбранный период</small>
                     </details>
@@ -53,11 +53,11 @@
                     <thead><tr><th>Договор</th><th>Работали</th><th>Часы</th><th>Итого к выплате</th><th>Согласовано</th><th>Расходы</th><th>Долг по суточным</th></tr></thead>
                     <tbody><tr v-for="r in data.Rows" :key="r.ID">
                         <th>{{ r.Name }}</th><td>{{ r.People }}</td>
-                        <td><router-link v-if="r.MonthID" :to="path(r,'timesheet')" @click="remember(r,'timesheet')">{{ number(r.Hours) }}</router-link><span v-else>—</span></td>
-                        <td><router-link v-if="r.MonthID" :to="path(r,'accruals')" @click="remember(r,'accruals')">{{ money(r.Payable) }}</router-link><span v-else>—</span></td>
+                        <td><router-link v-if="r.MonthID && canAccess(r.ID,'timesheet')" :to="path(r,'timesheet')" @click="remember(r,'timesheet')">{{ number(r.Hours) }}</router-link><span v-else>—</span></td>
+                        <td><router-link v-if="r.MonthID && canAccess(r.ID,'accruals')" :to="path(r,'accruals')" @click="remember(r,'accruals')">{{ money(r.Payable) }}</router-link><span v-else>—</span></td>
                         <td>{{ r.MonthID ? r.Approved+' из '+(r.Pending+r.Approved) : '—' }}</td>
-                        <td><router-link :to="path(r,'expenses')">{{ money(r.Expense) }}</router-link></td>
-                        <td><router-link v-if="r.MonthID" :to="path(r,'daily-allowance')" @click="remember(r,'daily-allowance')">{{ money(r.AllowanceDebt) }}</router-link><span v-else>{{ money(r.AllowanceDebt) }}</span></td>
+                        <td><router-link v-if="canAccess(r.ID,'expenses')" :to="path(r,'expenses')">{{ money(r.Expense) }}</router-link><span v-else>—</span></td>
+                        <td><router-link v-if="r.MonthID && canAccess(r.ID,'daily-allowance')" :to="path(r,'daily-allowance')" @click="remember(r,'daily-allowance')">{{ money(r.AllowanceDebt) }}</router-link><span v-else>{{ money(r.AllowanceDebt) }}</span></td>
                     </tr></tbody>
                 </table></div><p v-if="!data.Rows.length" class="text-secondary mb-0">Договоров пока нет.</p>
             </section>
@@ -68,6 +68,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue';
 import api from '../../../api';
+import { canAccess } from '../../../utils/agreementAccess'; // новый код chat
 import { rememberSalaryMonth } from '../../../utils/salaryMonthStorage';
 const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date());
 const month=ref(today.slice(0,7)), agreement=ref(0), agreements=ref([]);
@@ -134,3 +135,4 @@ small,.day-info {color:#566779}.middle {grid-template-columns:minmax(0,1.6fr) mi
 @media(max-width:1000px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.middle{grid-template-columns:1fr}}
 @media(max-width:540px){.metric,.panel{padding:12px}.metrics,.middle{gap:8px}.filters{width:100%}.filters label{max-width:100%}.metric strong{font-size:19px}.metric-head i{display:none}}
 </style>
+

@@ -14,7 +14,7 @@
         <button ref="menuButton" type="button" class="mobile-menu-button" aria-label="Открыть меню" aria-controls="app-sidebar" :aria-expanded="mobileOpen" @click="mobileOpen = true"><i class="bi bi-list" aria-hidden="true"></i></button>
         <span>ООО БРМ</span>
       </header>
-      <main><router-view /></main>
+      <main><router-view :key="route.name === 'user-access' ? 'access-panel' : accessRevision" /></main> <!-- новый код chat: очищаем устаревшие данные -->
     </div>
   </div>
 </template>
@@ -22,12 +22,19 @@
 <script setup>
 // новый код chat: сохранение состояния панели и управление мобильным фокусом
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { accessRevision, refreshAccess, canOpenRoute } from './utils/agreementAccess'; // новый код chat
+import { useRoute, useRouter } from 'vue-router';
 import NotificationToasts from './components/NotificationToasts.vue';
 import Sidebar from './components/Sidebar.vue';
 import { startSessionActivity, stopSessionActivity, renewSessionOnActivity } from './utils/sessionActivity'; // новый код chat
 
 const route = useRoute();
+// новый код chat: обновляем навигацию открытых сессий без повторного входа.
+const router=useRouter();
+let accessTimer;
+async function checkAccess(){try{await refreshAccess();if(!canOpenRoute(route))await router.replace({name:"access-denied"});}catch{/* сервер отдельно запрещает запросы при недоступности проверки */}}
+onMounted(()=>{accessTimer=setInterval(checkAccess,2000);window.addEventListener("focus",checkAccess);});
+onBeforeUnmount(()=>{clearInterval(accessTimer);window.removeEventListener("focus",checkAccess);});
 const showSidebar = computed(() => route.name !== 'login');
 const savedCollapsed = () => { try { return localStorage.getItem('brm-sidebar-collapsed') === 'true'; } catch { return false; } };
 const collapsed = ref(savedCollapsed());
@@ -93,3 +100,4 @@ onBeforeUnmount(() => {
 .app-sidebar.is-mobile.is-open { transform: translateX(0); visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .app-sidebar.is-mobile { transition: none; } }
 </style>
+
