@@ -62,7 +62,7 @@
             <div v-if="loading" class="text-secondary" role="status">Загружаем табель и удержания…</div>
             <div v-else-if="error" class="alert alert-danger" role="alert">{{ error }} <button class="btn btn-sm btn-outline-danger" @click="load">Повторить</button></div>
             <template v-else>
-                <section class="salary-calendar-panel"><h6 class="salary-section-title"><i class="bi bi-calendar3" aria-hidden="true"></i> Табель за {{ monthLabel }}</h6>
+                <section v-if="canAccess(agreementId,'timesheet')" class="salary-calendar-panel"><h6 class="salary-section-title"><i class="bi bi-calendar3" aria-hidden="true"></i> Табель за {{ monthLabel }}</h6>
                 <div class="salary-calendar mb-2">
                     <div v-for="weekday in weekdays" :key="weekday" class="calendar-heading">{{ weekday }}</div>
                     <div v-for="(day, index) in calendar" :key="index" class="calendar-day" :class="{'calendar-blank': !day}" :style="{backgroundColor: day ? timesheetColors[day.mark] || '#fff' : undefined}">
@@ -70,7 +70,7 @@
                     </div>
                 </div>
                 </section>
-                <section v-for="group in groups" :key="group.title" class="salary-record-panel">
+                <section v-for="group in groups.filter(g=>canAccess(agreementId,g.section))" :key="group.title" class="salary-record-panel">
                     <h6 class="salary-record-heading"><span>{{ group.title }}</span><strong>{{ money(group.rows.reduce((sum, row) => sum + ((group.isPenalty && row.status !== 'active') || (group.isBonus && row.is_paid) ? 0 : Number(row.amount_kopecks)), 0)) }}</strong></h6> <!-- новый код chat: в сумму удержаний входят только актуальные штрафы -->
                     <p class="salary-record-description">{{ group.description }}</p>
                     <!-- --------- новый код chat: компактные списки вместо таблиц -->
@@ -107,6 +107,7 @@
 // --------- новый код chat: данные выбранного сотрудника и календарь табеля
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import api from '../../../api';
+import { canAccess } from '../../../utils/agreementAccess'; // новый код chat
 import MoneyInputComponent from '../../MoneyInputComponent.vue'; // новый код chat: общее поле денежных сумм
 import { Modal } from 'bootstrap/dist/js/bootstrap.bundle.min.js'; // новый код chat: тот же Bootstrap, что подключён в main.js
 const props = defineProps({agreementId: {type: [String, Number], required: true}, month: {type: Object, required: true}, accrual: {type: Object, required: true}, approved:Boolean, approvalDate:String, paymentAmount:String, busy:Boolean, actionError:String}); // новый код chat: согласованная выплата
@@ -213,14 +214,16 @@ const calendar = computed(() => {
     while (days.length % 7) days.push(null);
     return days;
 });
+// новый код chat: закрытые разделы не запрашиваем и не показываем в подробностях.
+const readSection=(section,url,fallback=[])=>canAccess(props.agreementId,section)?api.get(url):Promise.resolve({data:fallback});
 const groups = computed(() => [
-    {title:'Долг компании',description:'Прибавляется к выплате. Активные долги за все месяцы договора.',dateLabel:'Дата начисления',rows:debts.value.filter(row => row.side === 'company'),empty:'Долгов компании нет.'}, // новый код chat
-    {title:'Долг сотрудника',description:'Вычитается из выплаты. Активные долги за все месяцы договора.',dateLabel:'Дата начисления',rows:debts.value.filter(row => row.side === 'employee'),empty:'Долгов сотрудника нет.'}, // новый код chat
-    {title:'Премии', isBonus:true, description:'Премии за выбранный месяц. К выплате прибавляются только невыплаченные.', dateLabel:'Месяц премии', rows:bonuses.value, empty:'Премий за этот месяц нет.'}, // новый код chat
-    {title:'Возмещение расходов', description:'Невозмещённые личные расходы по договору за все месяцы. Прибавляются к выплате.', dateLabel:'Дата расхода', rows:expenses.value, empty:'Невозмещённых личных расходов нет.'}, // новый код chat
-    {title:'Алименты', isAlimony:true, description:'Актуальные алименты сотрудника за все месяцы и договоры. Закрываются при согласовании зарплаты.', dateLabel:'Дата начисления', rows:alimonies.value, empty:'Актуальных алиментов нет.'}, // новый код chat
-    {title:'Авансы', description:'Актуальные авансы по договору, учитываемые в начислении.', dateLabel:'Дата выплаты', rows:advances.value, empty:'Актуальных авансов нет.'},
-    {title:'Штрафы', isPenalty:true, description:'Штрафы за месяц выбранного табеля. В сумму удержаний входят только актуальные.', dateLabel:'Дата назначения', rows:penalties.value, empty:'Штрафов за этот месяц нет.'}, // новый код chat: сохраняем видимость прощённых штрафов
+    {section:'debts',title:'Долг компании',description:'Прибавляется к выплате. Активные долги за все месяцы договора.',dateLabel:'Дата начисления',rows:debts.value.filter(row => row.side === 'company'),empty:'Долгов компании нет.'}, // новый код chat
+    {section:'debts',title:'Долг сотрудника',description:'Вычитается из выплаты. Активные долги за все месяцы договора.',dateLabel:'Дата начисления',rows:debts.value.filter(row => row.side === 'employee'),empty:'Долгов сотрудника нет.'}, // новый код chat
+    {section:'bonuses',title:'Премии', isBonus:true, description:'Премии за выбранный месяц. К выплате прибавляются только невыплаченные.', dateLabel:'Месяц премии', rows:bonuses.value, empty:'Премий за этот месяц нет.'}, // новый код chat
+    {section:'expenses',title:'Возмещение расходов', description:'Невозмещённые личные расходы по договору за все месяцы. Прибавляются к выплате.', dateLabel:'Дата расхода', rows:expenses.value, empty:'Невозмещённых личных расходов нет.'}, // новый код chat
+    {section:'alimony',title:'Алименты', isAlimony:true, description:'Актуальные алименты сотрудника за все месяцы и договоры. Закрываются при согласовании зарплаты.', dateLabel:'Дата начисления', rows:alimonies.value, empty:'Актуальных алиментов нет.'}, // новый код chat
+    {section:'advances',title:'Авансы', description:'Актуальные авансы по договору, учитываемые в начислении.', dateLabel:'Дата выплаты', rows:advances.value, empty:'Актуальных авансов нет.'},
+    {section:'penalties',title:'Штрафы', isPenalty:true, description:'Штрафы за месяц выбранного табеля. В сумму удержаний входят только актуальные.', dateLabel:'Дата назначения', rows:penalties.value, empty:'Штрафов за этот месяц нет.'}, // новый код chat: сохраняем видимость прощённых штрафов
 ]);
 // --------- новый код chat: прощение любого актуального штрафа через существующее API
 const statusLabel = status => ({active:'Актуален', closed:'Закрыт', forgiven:'Прощён'}[status] || status);
@@ -257,12 +260,12 @@ const load = async() => {
     // --------- конец нового кода chat
     try {
         const [sheet, advanceRows, penaltyRows, expenseRows, alimonyRows, bonusRows] = await Promise.all([ // новый код chat: загрузка премий
-            api.get(`/agreements/timesheetmonth/detail/${props.month.ID}`),
-            api.get(`/agreements/${props.agreementId}/advances`),
-            api.get(`/agreements/${props.agreementId}/penalties`),
-            api.get(`/agreements/${props.agreementId}/expenses`), // новый код chat
-            api.get(`/agreements/${props.agreementId}/alimony`), // новый код chat: общие алименты
-            api.get(`/agreements/${props.agreementId}/bonuses`), // новый код chat
+            readSection("timesheet",`/agreements/timesheetmonth/detail/${props.month.ID}`,{}),
+            readSection("advances",`/agreements/${props.agreementId}/advances`,[]),
+            readSection("penalties",`/agreements/${props.agreementId}/penalties`,[]),
+            readSection("expenses",`/agreements/${props.agreementId}/expenses`,{}), // новый код chat
+            readSection("alimony",`/agreements/${props.agreementId}/alimony`,[]), // новый код chat: общие алименты
+            readSection("bonuses",`/agreements/${props.agreementId}/bonuses`,[]), // новый код chat
         ]);
         if (current !== version) return;
         const belongs = row => Number(row.employee_card_id) === Number(props.accrual.employee_card_id);
@@ -394,3 +397,4 @@ onBeforeUnmount(() => {
 }
 /* --------- конец нового кода chat */
 </style>
+

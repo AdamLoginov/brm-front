@@ -40,7 +40,7 @@ const blocks=computed(()=>props.refs.blocks.filter(b=>b.workshop_id===props.row.
 const positions=computed(()=>props.refs.positions.filter(p=>blocks.value.some(b=>b.ID===p.block_id)));
 const selectPosition=()=>{if(form.position_id)form.block_id=positions.value.find(p=>p.ID===form.position_id)?.block_id||0;};
 const unitName=id=>props.refs.units.find(u=>u.ID===id)?.name||'—';
-const availableMaterials=computed(()=>props.materials.filter(m=>m.workshop_id===props.row.shift.workshop_id).map(m=>({...m,available:m.balance+(task.materials||[]).filter(u=>u.material_id===m.ID).reduce((sum,u)=>sum+u.quantity_thousandths,0)})));
+const availableMaterials=computed(()=>props.materials.filter(m=>m.workshop_id===props.row.shift.workshop_id).map(m=>({...m,available:m.balance == null ? null : m.balance+(task.materials||[]).filter(u=>u.material_id===m.ID).reduce((sum,u)=>sum+u.quantity_thousandths,0)})));
 const removeMaterial=index=>{if(confirm('Убрать материал из работы? Изменение применится после сохранения.'))form.materials.splice(index,1);};
 const save=async()=>{
     if(busy.value)return;busy.value=true;emit('busy',true);error.value='';
@@ -59,3 +59,4 @@ const save=async()=>{
 </script>
 <style scoped>.material-quantity{max-width:110px;}.form-label{margin-bottom:4px;}</style>
 <!-- --------- конец нового кода chat -->
+

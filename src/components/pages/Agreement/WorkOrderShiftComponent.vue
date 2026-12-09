@@ -109,7 +109,7 @@ const fillEmployeeHours = () => { form.employees.forEach(row => { row.hours = '1
 const employeeHours=computed(()=>form.employees.reduce((sum,e)=>sum+(scaledQuantity(e.hours)||0),0));
 const taskHours = computed(() => allocatedWorkHours(form.tasks, task => scaledQuantity(task.hours))); // новый код chat
 const hoursMessage=computed(()=>taskHours.value>employeeHours.value?'Часы работ превышают часы сотрудников. Можно сохранить.':taskHours.value<employeeHours.value?'Распределены не все часы. Можно сохранить.':'Часы распределены полностью'); // новый код chat
-const availableMaterials=computed(()=>props.materials.filter(m=>m.workshop_id===form.workshop_id).map(m=>({...m,available:m.balance+(props.shift?.tasks||[]).flatMap(t=>t.materials).filter(u=>u.material_id===m.ID).reduce((s,u)=>s+u.quantity_thousandths,0)})));
+const availableMaterials=computed(()=>props.materials.filter(m=>m.workshop_id===form.workshop_id).map(m=>({...m,available:m.balance == null ? null : m.balance+(props.shift?.tasks||[]).flatMap(t=>t.materials).filter(u=>u.material_id===m.ID).reduce((s,u)=>s+u.quantity_thousandths,0)})));
 // --------- новый код chat: независимые копии строк и устойчивые ключи при удалении
 const editorElement=ref(null),taskKeys=new WeakMap();let nextTaskKey=0;
 const taskKey=task=>{if(!taskKeys.has(task))taskKeys.set(task,++nextTaskKey);return taskKeys.get(task);};
@@ -180,3 +180,4 @@ fieldset:disabled { pointer-events:none; }
 /* --------- конец нового кода chat */
 </style>
 <!-- --------- конец нового кода chat -->
+

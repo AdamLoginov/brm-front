@@ -16,7 +16,9 @@
                             <div class="agreement-form-body">
                                 <div><label for="agreement-name" class="form-label">Полное наименование договора</label><input id="agreement-name" v-model="formData.name" type="text" class="form-control form-control-sm" placeholder="Текущий ремонт оборудования"></div>
                                 <div><label for="agreement-short-name" class="form-label">Краткое наименование договора</label><input id="agreement-short-name" v-model="formData.short_name" type="text" class="form-control form-control-sm" placeholder="ГМЗ (Краснокаменск)"></div>
-                                <div><label for="agreement-number" class="form-label">Номер договора</label><input id="agreement-number" v-model="formData.number" type="text" class="form-control form-control-sm" placeholder="30-1168-33-77"></div>
+                                <!-- новый код chat: BRM-2, переключатель доступен только при свободном месте или у текущего офиса. -->
+ <label v-if="canSelectOffice" class="form-check"><input v-model="formData.is_office" class="form-check-input" type="checkbox"><span class="form-check-label">Офис</span></label>
+ <div><label for="agreement-number" class="form-label">Номер договора</label><input id="agreement-number" v-model="formData.number" type="text" class="form-control form-control-sm" placeholder="30-1168-33-77"></div>
                                 <!-- новый код chat: самостоятельный реквизит договора -->
                                 <div><label for="contract-date" class="form-label">Дата заключения</label><input id="contract-date" v-model="formData.contract_date" type="date" class="form-control form-control-sm"></div>
                             </div>
@@ -68,6 +70,7 @@
 <script setup>
     import { reactive, ref } from 'vue';
     import api from '../../../api';
+import { useAgreementOffice } from '../../../utils/agreementOffice'; // новый код chat: BRM-2
     import { useRouter } from 'vue-router';
 
     const router = useRouter();
@@ -90,9 +93,11 @@ const requestError = err => typeof err.response?.data === 'string' && err.respon
         price:      0,
         date_end:   "",
         contract_date: "", // новый код chat
+        is_office: false, // новый код chat: BRM-2
         status:     "Активный"
     });
 
+const {canSelectOffice,refreshOffice}=useAgreementOffice(formData); // новый код chat: BRM-2
     // --------- новый код chat: защита от повторной отправки и отображение ошибки
     const HandlerSubmitForm = async() => {
         if (isSubmit.value) return;
@@ -102,6 +107,7 @@ const requestError = err => typeof err.response?.data === 'string' && err.respon
             await router.push({name:'agreements'});
         } catch (err) {
             errorMessage.value = requestError(err);
+            if(err.response?.status===409) await refreshOffice(); // новый код chat: BRM-2
         } finally {
             isSubmit.value = false;
         }
@@ -142,3 +148,4 @@ const requestError = err => typeof err.response?.data === 'string' && err.respon
 .is-active .agreement-status-label { color: #146c43; background: #d1e7dd; }
 /* --------- конец нового кода chat */
 </style>
+

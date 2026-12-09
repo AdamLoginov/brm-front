@@ -21,12 +21,13 @@
 
 <script setup>
 // --------- новый код chat: книга, табель и ведомости открываются за выбранный месяц
+import { visibleGroups } from '../../../utils/agreementAccess'; // новый код chat
 import { computed, provide, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { navigationGroups, selectedWorkOrderBookKey } from './agreementNavigation';
 
 const route = useRoute();
-const section = computed(() => navigationGroups.find(group => group.items.some(item => item.route === route.name)));
+const section = computed(() => visibleGroups(navigationGroups,route.params.id).find(group => group.items.some(item => item.route === route.name)));
 const selectedBookId = ref(null);
 provide(selectedWorkOrderBookKey, selectedBookId);
 watch([() => route.params.id, () => route.params.bookId], ([id, bookId], [previousId]) => {
@@ -52,3 +53,4 @@ function tabLink(item) {
 }
 /* --------- конец нового кода chat */
 </style>
+
