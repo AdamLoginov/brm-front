@@ -6,7 +6,7 @@
       <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable salary-dialog"><div class="modal-content">
         <!-- новый код chat: постоянная шапка с сотрудником и состоянием расчёта -->
             <div class="modal-header salary-header align-items-start">
-                <div><h5 id="salary-detail-title" class="mb-1"><router-link :to="{ name: 'employee-card-detail', params: { id: accrual.employee_card_id } }" class="salary-employee-link">{{ accrual.employee_name }}</router-link></h5><!-- новый код chat: переход из начисления в карточку сотрудника --><div class="salary-header-meta"><span>{{ monthLabel }}</span><span class="salary-state" :class="approved ? 'salary-state-approved' : 'salary-state-draft'">{{ approved ? 'Согласовано' : 'Расчёт' }}</span></div></div>
+                <div><h5 id="salary-detail-title" class="mb-1"><router-link v-if="employeeRights.view_employees" :to="{ name: 'employee-card-detail', params: { id: accrual.employee_card_id } }" class="salary-employee-link">{{ accrual.employee_name }}</router-link><span v-else>{{ accrual.employee_name }}</span></h5><!-- новый код chat: переход из начисления в карточку сотрудника --><div class="salary-header-meta"><span>{{ monthLabel }}</span><span class="salary-state" :class="approved ? 'salary-state-approved' : 'salary-state-draft'">{{ approved ? 'Согласовано' : 'Расчёт' }}</span></div></div>
                 <button class="btn-close" aria-label="Закрыть" @click="close"></button>
             </div>
         <div class="modal-body p-3 p-md-4">
@@ -104,6 +104,8 @@
 <!-- --------- конец нового кода chat -->
 
 <script setup>
+import { employeeRights } from '../../../utils/agreementAccess';
+
 // --------- новый код chat: данные выбранного сотрудника и календарь табеля
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import api from '../../../api';

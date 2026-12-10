@@ -19,7 +19,7 @@
                     <tr v-for="(row,index) in filtered" :key="row.ID">
                         <td class="text-center">{{ index+1 }}</td><td class="name-column">{{ row.name }}</td><td>{{ row.size || '—' }}</td><td><span class="category-tag">{{ categoryLabels[row.category] || '—' }}</span></td>
                         <td v-if="isGlobal"><router-link :to="{name:'agreement',params:{id:row.agreement_id}}">{{ agreementLabel(row.agreement_id) }}</router-link></td>
-                        <td><router-link v-if="row.employee_card" :to="{name:'employee-card-detail',params:{id:row.employee_card_id}}">{{ shortName(row.employee_card) }}</router-link><span v-else>—</span></td>
+                        <td><router-link v-if="row.employee_card && employeeRights.view_employees" :to="{name:'employee-card-detail',params:{id:row.employee_card_id}}">{{ shortName(row.employee_card) }}</router-link><span v-else-if="row.employee_card">{{ shortName(row.employee_card) }}</span><span v-else>—</span></td>
                         <td class="text-end">{{ money(row.price_kopecks) }}</td>
                         <td><div class="dropdown">
                             <button type="button" class="btn btn-sm border-0" data-bs-toggle="dropdown" aria-label="Действия с СИЗ" :disabled="loading || deleting" @focus="prepareMenu" @click="prepareMenu"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button>
@@ -34,6 +34,8 @@
     </div>
 </template>
 <script setup>
+import { employeeRights } from '../../../utils/agreementAccess';
+
 // --------- новый код chat: фильтры по данным списка и общий выбор сотрудников
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
@@ -72,7 +74,7 @@ const filtered=computed(()=>{
 const errorText=err=>typeof err.response?.data==='string'?err.response.data.trim():'Не удалось выполнить запрос.';
 const load=async()=>{
     const current=++version;loading.value=true;referencesReady.value=false;error.value='';
-    const results=await Promise.allSettled([api.get(isGlobal.value?'/ppe':`/agreements/${route.params.id}/ppe`),api.get('/agreements'),api.get('/employeecards')]);
+    const results=await Promise.allSettled([api.get(isGlobal.value?'/ppe':`/agreements/${route.params.id}/ppe`),api.get('/agreements'),api.get('/employee-options')]);
     if(current!==version)return;
     clearMenus();
     rows.value=results[0].status==='fulfilled'?(results[0].value.data||[]).sort((a,b)=>a.name.localeCompare(b.name,'ru',{numeric:true,sensitivity:'base'})||a.ID-b.ID):[];

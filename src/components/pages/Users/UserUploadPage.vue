@@ -72,7 +72,7 @@ const getUserHandler = async() =>{
 
 const getAllEmployeeCardhandler = async()=>{
     try{
-        const res = await api.get('/employeecards')
+        const res = await api.get('/employee-options')
         employees.value = res.data
 
         console.log(res.data)

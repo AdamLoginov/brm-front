@@ -6,7 +6,7 @@
       <!-- новый код chat: переход к сводной проверке данных сотрудников -->
       <div class="d-flex flex-wrap gap-2">
         <router-link :to="{ name: 'employee-completeness' }" class="btn btn-outline-secondary btn-sm create-card-button"><i class="bi bi-list-check me-1" aria-hidden="true"></i>Заполненность данных</router-link>
-        <router-link :to="{ name: 'employee-card-create' }" class="btn btn-outline-primary btn-sm create-card-button"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Создать карточку</router-link>
+        <router-link v-if="employeeRights.edit_employees" :to="{ name: 'employee-card-create' }" class="btn btn-outline-primary btn-sm create-card-button"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Создать карточку</router-link>
       </div>
     </header>
 
@@ -54,9 +54,9 @@
             <td class="agreement-cell" data-label="Место работы"><router-link v-if="card.agreement_id" :to="{ name: 'agreement', params: { id: card.agreement_id } }">{{ card.agreement?.short_name || card.agreement?.name || 'Договор № ' + card.agreement_id }}</router-link><span v-else class="text-secondary">Не закреплён</span></td>
             <td class="phone-cell" data-label="Телефоны · нажмите, чтобы скопировать"><button v-for="phone in employeePhones(card)" :key="phone" type="button" class="phone-copy" :title="'Скопировать номер ' + phone" :aria-label="'Скопировать номер ' + phone" @click="copyPhone(phone)">{{ phone }}<i class="bi bi-copy" aria-hidden="true"></i></button><span v-if="!employeePhones(card).length" class="text-secondary">—</span></td>
             <!-- новый код chat: удаление на телефоне находится в отдельном раскрываемом меню -->
-            <td class="actions-cell"><button type="button" class="delete-button desktop-delete-button" :disabled="deletingIds.has(card.ID)" :aria-label="'Удалить карточку: ' + fullName(card)" title="Удалить карточку" @click="deleteEmployeeCardHandler(card)"><span v-if="deletingIds.has(card.ID)" class="spinner-border spinner-border-sm" aria-hidden="true"></span><i v-else class="bi bi-trash3" aria-hidden="true"></i></button>
+            <td class="actions-cell"><button v-if="employeeRights.edit_employees" type="button" class="delete-button desktop-delete-button" :disabled="deletingIds.has(card.ID)" :aria-label="'Удалить карточку: ' + fullName(card)" title="Удалить карточку" @click="deleteEmployeeCardHandler(card)"><span v-if="deletingIds.has(card.ID)" class="spinner-border spinner-border-sm" aria-hidden="true"></span><i v-else class="bi bi-trash3" aria-hidden="true"></i></button>
               <!-- новый код chat: компактное меню в правом верхнем углу карточки -->
-              <details class="mobile-card-actions" @keydown.esc="$event.currentTarget.open = false" @focusout="!$event.currentTarget.contains($event.relatedTarget) && ($event.currentTarget.open = false)"><summary :aria-label="'Действия с карточкой: ' + fullName(card)" title="Действия с карточкой"><i class="bi bi-three-dots" aria-hidden="true"></i></summary><button type="button" class="delete-button" :disabled="deletingIds.has(card.ID)" :aria-label="'Удалить карточку: ' + fullName(card)" @click="deleteEmployeeCardHandler(card)"><i class="bi bi-trash3 me-2" aria-hidden="true"></i>{{ deletingIds.has(card.ID) ? 'Удаление…' : 'Удалить карточку' }}</button></details>
+              <details v-if="employeeRights.edit_employees" class="mobile-card-actions" @keydown.esc="$event.currentTarget.open = false" @focusout="!$event.currentTarget.contains($event.relatedTarget) && ($event.currentTarget.open = false)"><summary :aria-label="'Действия с карточкой: ' + fullName(card)" title="Действия с карточкой"><i class="bi bi-three-dots" aria-hidden="true"></i></summary><button type="button" class="delete-button" :disabled="deletingIds.has(card.ID)" :aria-label="'Удалить карточку: ' + fullName(card)" @click="deleteEmployeeCardHandler(card)"><i class="bi bi-trash3 me-2" aria-hidden="true"></i>{{ deletingIds.has(card.ID) ? 'Удаление…' : 'Удалить карточку' }}</button></details>
             </td>
           </tr></tbody>
         </table>
@@ -67,6 +67,7 @@
 </template>
 
 <script setup>
+import { employeeRights } from '../../../utils/agreementAccess';
 // --------- новый код chat: фильтрация данных существующего API
 import { computed, onMounted, onBeforeUnmount, reactive, ref } from 'vue';
 import api from '../../../api';

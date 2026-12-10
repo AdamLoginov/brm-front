@@ -2,6 +2,7 @@
 import { ref } from 'vue';
 import api from '../api';
 
+export const employeeRights = ref({});
 export const grants = ref({});
 export const accessRevision = ref(0);
 export const routeSections = {
@@ -17,14 +18,20 @@ export const routeSections = {
  agreement:'','agreement-update':'',
 };
 export function canAccess(id,section=''){return !!grants.value[id]?.[''] && (!section || !!grants.value[id]?.[section]);}
-export function canOpenRoute(route){return !(route.name in routeSections) || canAccess(route.params.id,routeSections[route.name]);}
+export function canOpenRoute(route){const rights = employeeRights.value;
+ if (['user-create','user-upload'].includes(route.name)) return !!rights.manage_users;
+ if (route.name === 'employee-card-create') return rights.view_employees && rights.edit_employees;
+ if (['employee-card-update','employee-card-document-create','agreement-employee-append'].includes(route.name) && !(rights.view_employees && rights.edit_employees)) return false;
+ if (/^\/employeecards(?:\/|$)/.test(route.path)) return !!rights.view_employees; return !(route.name in routeSections) || canAccess(route.params.id,routeSections[route.name]);}
 export function visibleGroups(groups,id){return groups.map(group=>({...group,items:group.items.filter(item=>canAccess(id,routeSections[item.route]))})).filter(group=>group.items.length);}
 let pending;
 export async function refreshAccess(){
- if (!localStorage.getItem('user-token')) { grants.value={}; return; }
+ if (!localStorage.getItem('user-token')) { grants.value={}; employeeRights.value={}; return; }
  if (pending) return pending;
- pending=api.get('/access/me').then(({data})=>{
-  if(JSON.stringify(data)!==JSON.stringify(grants.value)){grants.value=data;accessRevision.value++;}
+ pending=api.get('/access/me', { params: { include_employees: 1 } }).then(({data})=>{
+  if(JSON.stringify(data.grants)!==JSON.stringify(grants.value) || JSON.stringify(data.employees)!==JSON.stringify(employeeRights.value)){
+   grants.value=data.grants; employeeRights.value=data.employees; accessRevision.value++;
+  }
  }).finally(()=>{pending=null;});
  return pending;
 }

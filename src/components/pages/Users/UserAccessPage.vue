@@ -19,13 +19,46 @@
     <div v-if="saved" class="alert alert-success" role="status">Права сохранены и применены к действующим сессиям.</div>
     <div v-if="loading" role="status">Загрузка…</div>
     <form v-else-if="data" @submit.prevent="save" @change="saved = false">
+      <section class="border rounded-3 mb-3">
+        <h2 class="access-heading"><i class="bi bi-people text-primary" aria-hidden="true"></i>Сотрудники</h2>
+        <div class="p-3">
+          <label class="form-check form-switch">
+            <input v-model="rights.view_employees" class="form-check-input" role="switch" type="checkbox" :disabled="locked" @change="updateDependencies">
+            Доступ к сотрудникам · {{ rights.view_employees ? 'Да' : 'Нет' }}
+          </label>
+          <div v-if="rights.view_employees" class="ms-2 ps-3 border-start">
+            <label v-for="option in employeeActions" :key="option.key" class="form-check form-switch">
+              <input v-model="rights[option.key]" class="form-check-input" role="switch" type="checkbox" :disabled="locked" @change="updateDependencies">
+              {{ option.label }}
+              <small v-if="option.key === 'edit_employees'" class="d-block text-secondary">Создание, редактирование и удаление карточек сотрудников</small>
+            </label>
+
+          </div>
+        </div>
+      </section>
+      <section class="border rounded-3 mb-3">
+        <h2 class="access-heading"><i class="bi bi-person-gear text-primary" aria-hidden="true"></i>Пользователи</h2>
+        <div class="p-3">
+          <label class="form-check form-switch">
+            <input v-model="rights.manage_users" @change="updateDependencies" class="form-check-input" role="switch" type="checkbox" :disabled="locked">
+            Изменять список пользователей
+            <small class="d-block text-secondary">Создание, редактирование и удаление учётных записей</small>
+          </label>
+          <div v-if="rights.manage_users" class="ms-2 ps-3 border-start">
+            <label class="form-check form-switch mb-0">
+              <input v-model="rights.manage_access" class="form-check-input" role="switch" type="checkbox" :disabled="locked">
+              Редактировать права доступа пользователей
+            </label>
+          </div>
+        </div>
+      </section>
       <label class="access-policy border rounded-3 mb-3">
         <span>
           <strong class="d-block">Запрещать доступ к новым договорам</strong>
           <small class="text-secondary">Применяется к договорам, созданным после изменения настройки.</small>
         </span>
         <span class="form-check form-switch m-0">
-          <input v-model="data.deny_new" class="form-check-input" type="checkbox" role="switch" :disabled="saving">
+          <input v-model="data.deny_new" class="form-check-input" type="checkbox" role="switch" :disabled="locked">
         </span>
       </label>
 
@@ -38,7 +71,7 @@
           <div class="agreement-row">
             <label class="agreement-name">
               <input v-model="row.enabled" class="form-check-input m-0 flex-shrink-0" type="checkbox"
-                :disabled="saving" @change="toggleAgreement(row)">
+                :disabled="locked" @change="toggleAgreement(row)">
               <span>
                 <strong class="d-block">{{ row.name }}</strong>
                 <small class="text-secondary">{{ row.number }}</small>
@@ -56,15 +89,15 @@
               <legend>{{ group.title }}</legend>
               <label v-for="section in group.items" :key="section.key" class="section-option">
                 <input v-model="row.sections" class="form-check-input m-0 flex-shrink-0" type="checkbox"
-                  :value="section.key" :disabled="!row.enabled || saving">
+                  :value="section.key" :disabled="!row.enabled || locked">
                 <span>{{ section.label }}</span>
               </label>
             </fieldset>
           </div>
         </article>
       </section>
-      <div class="d-flex justify-content-end mt-3">
-        <button class="btn btn-sm btn-primary" :disabled="saving">{{ saving ? 'Сохранение…' : 'Сохранить права' }}</button>
+      <div v-if="canManage" class="d-flex justify-content-end mt-3">
+        <button class="btn btn-sm btn-primary" :disabled="locked">{{ saving ? 'Сохранение…' : 'Сохранить права' }}</button>
       </div>
     </form>
   </main>
@@ -74,11 +107,24 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../../../api';
-import { refreshAccess } from '../../../utils/agreementAccess';
+import { employeeRights, refreshAccess } from '../../../utils/agreementAccess';
 const route=useRoute(),data=ref(null),rows=ref([]),loading=ref(false),saving=ref(false),error=ref(''),saved=ref(false);
 import { agreementSectionGroups } from '../Agreement/agreementSectionGroups';
 
 // Группы совпадают с настройками договора, названия прав приходят с сервера.
+const rights = computed(() => data.value?.employee_permissions);
+const employeeActions = [
+  { key: 'edit_employees', label: 'Изменять список сотрудников' },
+  { key: 'view_employee_salary', label: 'Видеть ставку и официальную зарплату' },
+];
+const canManage = computed(() => employeeRights.value.manage_users && employeeRights.value.manage_access);
+const locked = computed(() => saving.value || !canManage.value);
+function updateDependencies() {
+  if (!rights.value.view_employees) {
+    for (const option of employeeActions) rights.value[option.key] = false;
+  }
+  if (!rights.value.manage_users) rights.value.manage_access = false;
+}
 const sectionGroups = computed(() => {
   const sections = new Map((data.value?.sections || []).map(section => [section.key, section]));
   const groups = agreementSectionGroups.map(group => ({
@@ -91,12 +137,12 @@ const sectionGroups = computed(() => {
   return groups.filter(group => group.items.length);
 });
 async function load(){loading.value=true;error.value='';saved.value=false;data.value=null;try{
- const response=await api.get(`/users/${route.params.id}/access`);data.value=response.data;
+ const response=await api.get(`/users/${route.params.id}/access`);data.value=response.data;updateDependencies();
  rows.value=data.value.agreements.map(a=>({...a,enabled:!!data.value.grants[a.agreement_id]?.[''],sections:data.value.sections.filter(s=>data.value.grants[a.agreement_id]?.[s.key]).map(s=>s.key),expanded:false}));
 }catch{error.value='Не удалось загрузить права доступа.';}finally{loading.value=false;}}
 function toggleAgreement(row){if(row.enabled&&!row.sections.length)row.sections=data.value.sections.map(s=>s.key);saved.value=false;}
-async function save(){saving.value=true;error.value='';saved.value=false;try{
- await api.put(`/users/${route.params.id}/access`,{deny_new:data.value.deny_new,agreements:rows.value.map(({agreement_id,enabled,sections})=>({agreement_id,enabled,sections}))});
+async function save(){if(locked.value)return;saving.value=true;error.value='';saved.value=false;try{
+ await api.put(`/users/${route.params.id}/access`,{deny_new:data.value.deny_new,employee_permissions:rights.value,agreements:rows.value.map(({agreement_id,enabled,sections})=>({agreement_id,enabled,sections}))});
  saved.value=true;await refreshAccess();
 }catch(e){error.value=typeof e.response?.data==='string'?e.response.data:'Не удалось сохранить права.';}finally{saving.value=false;}}
 watch(()=>route.params.id,load,{immediate:true});

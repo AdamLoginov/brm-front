@@ -56,6 +56,8 @@
 </template>
 
 <script setup>
+import { employeeRights } from '../utils/agreementAccess';
+
 // новый код chat: разделы меню, загрузка пользователя и завершение сеанса
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
@@ -69,11 +71,11 @@ const emit = defineEmits(['toggle', 'close', 'navigate']);
 const router = useRouter();
 const route = useRoute();
 const toggleLabel = computed(() => props.mobile ? 'Закрыть меню' : props.collapsed ? 'Развернуть панель' : 'Свернуть панель');
-const groups = [
+const groups = computed(() => [
   { label: 'Работа', items: [
     { name: 'home', label: 'Главная', icon: 'bi-house-door' },
     { name: 'agreements', label: 'Договоры', icon: 'bi-building' },
-    { name: 'employee-cards', label: 'Сотрудники', icon: 'bi-people' },
+    ...(employeeRights.value.view_employees ? [{ name: 'employee-cards', label: 'Сотрудники', icon: 'bi-people' }] : []),
     { name: 'mtr', label: 'МТР', icon: 'bi-tools' }, // новый код chat: общий список инструментов
     { name: 'suplers', label: 'Поставщики', icon: 'bi-box-seam' }, // новый код chat: ссылка на список поставщиков
   ] },
@@ -82,7 +84,7 @@ const groups = [
     { name: 'tasks', label: 'Задачи', icon: 'bi-list-task' }, // новый код chat
     { name: 'notifications', label: 'Уведомления', icon: 'bi-bell' },
   ] },
-];
+]);
 const activeSection = computed(() => {
   const path = route.path;
   if (path === '/') return 'home';

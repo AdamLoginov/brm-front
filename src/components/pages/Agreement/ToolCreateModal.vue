@@ -85,7 +85,7 @@ const open = async(tool = null) => {
     const request = ++employeeRequest;
     loadingEmployees.value = true; employees.value = [];
     try {
-        const {data} = await api.get('/employeecards');
+        const {data} = await api.get('/employee-options');
         if (disposed || request !== employeeRequest) return;
         employees.value = (data || []).filter(employee => !employee.status).sort((a,b) => employeeLabel(a).localeCompare(employeeLabel(b), 'ru'));
     } catch {

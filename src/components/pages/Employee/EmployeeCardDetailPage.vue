@@ -24,7 +24,7 @@
             <span class="employee-badge text-secondary">{{ employeeCard.officially_employed ? 'Устроен официально' : 'Не устроен официально' }}</span>
           </div>
         </div>
-        <router-link :to="{name: 'employee-card-update', params: {id: route.params.id}}" class="btn btn-primary btn-sm employee-edit-button"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Редактировать</router-link>
+        <router-link v-if="employeeRights.edit_employees" :to="{name: 'employee-card-update', params: {id: route.params.id}}" class="btn btn-primary btn-sm employee-edit-button"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Редактировать</router-link>
       </header>
       <!-- новый код chat: быстрый доступ к контактам сразу под шапкой на телефоне -->
       <section class="employee-panel employee-mobile-contacts" aria-label="Контакты сотрудника">
@@ -61,14 +61,14 @@
               <div v-if="employeeCard.status"><dt>Уволен</dt><dd>{{ employeeCard.dismissal_date ? displayDate(employeeCard.dismissal_date) : 'Дата увольнения не указана' }}</dd></div>
             </dl>
             <dl class="employee-work-group">
-              <div><dt>Ставка за смену</dt><dd class="employee-money">{{ salaryRate }}</dd></div>
+              <div v-if="employeeRights.view_employee_salary"><dt>Ставка за смену</dt><dd class="employee-money">{{ salaryRate }}</dd></div>
               <!-- --------- новый код chat: официальный статус и зарплата в общей строке -->
               <div class="employee-status-card employee-employment-summary">
                 <dt><i class="bi bi-shield-check" aria-hidden="true"></i><span>Устроен официально</span></dt>
                 <dd class="employee-status-value" :class="employeeCard.officially_employed ? 'text-success border-success' : 'text-secondary'">
                   <i :class="employeeCard.officially_employed ? 'bi bi-check2' : 'bi bi-dash'" aria-hidden="true"></i>{{ employeeCard.officially_employed ? 'Да' : 'Нет' }}
                 </dd>
-                <template v-if="employeeCard.officially_employed">
+                <template v-if="employeeCard.officially_employed && employeeRights.view_employee_salary">
                   <dt class="employee-monthly-label">ЗП в месяц</dt>
                   <dd class="employee-monthly-value">{{ money((employeeCard.monthly_salary_kopecks || 0) / 100) }}</dd>
                 </template>
@@ -127,7 +127,7 @@
 <section class="employee-panel employee-documents">
             <div class="employee-panel-heading employee-documents-heading">
               <div class="d-flex align-items-center gap-2"><span class="employee-section-icon"><i class="bi bi-files" aria-hidden="true"></i></span><h2>Документы</h2><span class="employee-document-count">{{ documents.length }}</span></div>
-              <router-link :to="{name: 'employee-card-document-create', params: {id: route.params.id}}" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Добавить документ</router-link>
+              <router-link v-if="employeeRights.edit_employees" :to="{name: 'employee-card-document-create', params: {id: route.params.id}}" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Добавить документ</router-link>
             </div>
             <div v-if="documents.length" class="table-responsive">
               <table class="table employee-document-table mb-0">
@@ -145,8 +145,8 @@
                   <td class="text-nowrap text-secondary" data-label="Добавлен" :title="displayDate(document.CreatedAt)"><span class="document-date-desktop">{{ displayDate(document.CreatedAt) }}</span><span class="document-date-mobile">{{ displayDate(document.CreatedAt).replace(/\.(\d{2})(\d{2})$/, '.$2') }}</span></td>
                   <td class="text-end text-nowrap">
                     <!-- новый код chat: изменение категории загруженного файла -->
-                    <button class="btn btn-outline-primary btn-sm me-1" type="button" :disabled="deletingID !== null" :aria-label="'Изменить категорию: '+document.file_name" title="Изменить категорию" @click="editCategory(document)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
-                    <button type="button" class="btn btn-outline-danger btn-sm" :disabled="deletingID !== null" :aria-label="'Удалить документ ' + document.file_name" title="Удалить документ" @click="deleteEmployeeCardDocumentHandler(document.ID)"><span v-if="deletingID === document.ID" class="spinner-border spinner-border-sm" aria-hidden="true"></span><i v-else class="bi bi-trash" aria-hidden="true"></i></button></td>
+                    <button v-if="employeeRights.edit_employees" class="btn btn-outline-primary btn-sm me-1" type="button" :disabled="deletingID !== null" :aria-label="'Изменить категорию: '+document.file_name" title="Изменить категорию" @click="editCategory(document)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                    <button v-if="employeeRights.edit_employees" type="button" class="btn btn-outline-danger btn-sm" :disabled="deletingID !== null" :aria-label="'Удалить документ ' + document.file_name" title="Удалить документ" @click="deleteEmployeeCardDocumentHandler(document.ID)"><span v-if="deletingID === document.ID" class="spinner-border spinner-border-sm" aria-hidden="true"></span><i v-else class="bi bi-trash" aria-hidden="true"></i></button></td>
                 </tr></tbody>
               </table>
             </div>
@@ -175,6 +175,8 @@
 </template>
 
 <script setup>
+import { employeeRights } from '../../../utils/agreementAccess';
+
 // --------- новый код chat: представление данных и состояния карточки
 import { useRoute } from 'vue-router';
 import api from '../../../api';

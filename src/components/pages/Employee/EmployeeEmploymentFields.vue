@@ -6,7 +6,7 @@
             <option value="false">Нет</option><option value="true">Да</option>
         </select>
     </div>
-    <div v-if="officiallyEmployed" class="col-4 pt-3">
+    <div v-if="officiallyEmployed && employeeRights.view_employee_salary" class="col-4 pt-3">
         <label for="employee-monthly-salary" class="form-label">ЗП в месяц, ₽</label>
         <MoneyInputComponent id="employee-monthly-salary" v-model="salaryInput" class="form-control form-control-sm" @focus="editing = true" @blur="editing = false" @input="changeSalary" />
     </div>
@@ -22,6 +22,8 @@
 </template>
 <!-- --------- конец нового кода chat -->
 <script setup>
+import { employeeRights } from '../../../utils/agreementAccess';
+
 // --------- новый код chat: точное преобразование рублей в копейки
 import { computed, ref, watch } from 'vue';
 import MoneyInputComponent from '../../MoneyInputComponent.vue'; // новый код chat: единый ввод денег

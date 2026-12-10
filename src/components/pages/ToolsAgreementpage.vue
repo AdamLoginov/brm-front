@@ -29,7 +29,7 @@
                         <td class="text-center"><span class="tool-status border rounded-pill" :class="{new:'text-success border-success',good:'text-success border-success',satisfactory:'text-warning-emphasis border-warning',broken:'text-danger border-danger'}[tool.status]">{{ {new:'Новое',good:'Хорошее',satisfactory:'Удовлетв.',broken:'Сломано'}[tool.status] }}</span></td> <!-- новый код chat: состояние по центру -->
                         <td class="tool-name-column">{{ tool.name }}</td><td>{{ tool.inv_number || '—' }}</td><td>{{ tool.serial_number || '—' }}</td> <!-- новый код chat: перенос только наименования -->
                         <td v-if="isGlobal"><router-link :to="{name:'agreement',params:{id:tool.agreement_id}}">{{ agreementLabel(tool.agreement_id) }}</router-link></td>
-                        <td><router-link v-if="tool.employee_card" :to="{name:'employee-card-detail',params:{id:tool.employee_card_id}}">{{ employeeName(tool.employee_card) }}</router-link><span v-else>—</span></td> <!-- новый код chat: прочерк, если ответственный не назначен -->
+                        <td><router-link v-if="tool.employee_card && employeeRights.view_employees" :to="{name:'employee-card-detail',params:{id:tool.employee_card_id}}">{{ employeeName(tool.employee_card) }}</router-link><span v-else-if="tool.employee_card">{{ employeeName(tool.employee_card) }}</span><span v-else>—</span></td> <!-- новый код chat: прочерк, если ответственный не назначен -->
                         <td>{{ displayDate(tool.inspection_date) }}</td>
                         <td>{{ displayDate(tool.next_inspection_date) }}<i v-if="isInspectionDue(tool)" class="bi bi-exclamation-circle text-danger ms-1" title="Требуется проверка" role="img" aria-label="Требуется проверка"></i></td> <!-- новый код chat: индикатор проверки в одной строке с датой -->
                         <td>
@@ -53,6 +53,8 @@
 </template>
 
 <script setup>
+import { employeeRights } from '../../utils/agreementAccess';
+
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '../../api';

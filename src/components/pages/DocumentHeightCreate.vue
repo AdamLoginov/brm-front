@@ -120,7 +120,7 @@ const select_employee = ref(null);
 
 const getEmployeeCardHandler = async() =>{
     try{
-        const res = await api.get('/employeecards');
+        const res = await api.get('/employee-options');
         employees.value = res.data.sort((a, b) =>(a.surname || '').localeCompare(b.surname || '', 'ru'))
         console.log('[Employee] ', res.data);
     }catch(err){

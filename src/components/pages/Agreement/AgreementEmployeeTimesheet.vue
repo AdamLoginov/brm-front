@@ -109,7 +109,7 @@
             <div v-for="(employee, index) in tableEmployees" :key="employee.ID" class="list-group-item d-flex p-0">
                 <div class="work-timesheet-name-column px-2 d-flex" :class="{'work-timesheet-itr-cell': employee.is_itr, 'work-timesheet-dismissed-name': dismissedInCurrentMonth(employee), 'bg-primary-subtle': displayRange && index >= displayRange.top && index <= displayRange.bottom}" style="font-size: 14px;"> <!-- новый код chat: увольнение в месяце табеля выделяет всю ячейку сотрудника -->
                     <div class="col-1 border-end d-flex justify-content-center me-1 fw-semibold"><input v-if="editingList" v-model="enabledEmployees[employee.ID]" class="form-check-input" type="checkbox" :aria-label="'Показывать: ' + employee.surname + ' ' + employee.name"><span v-else>{{ index + 1 }}</span></div> <!-- новый код chat: чекбоксы списка -->
-                    <div class="col-11"><router-link :to="{ name: 'employee-card-detail', params: { id: employee.ID } }" class="timesheet-employee-link" :title="employee.is_itr ? 'Открыть карточку сотрудника ИТР' : 'Открыть карточку сотрудника'">{{ [employee.surname, employee.name?.trim()?.[0] ? employee.name.trim()[0] + '.' : '', employee.middle_name?.trim()?.[0] ? employee.middle_name.trim()[0] + '.' : ''].filter(Boolean).join(' ') }}</router-link></div> <!-- новый код chat: фон перенесён на ячейку -->
+                    <div class="col-11"><router-link v-if="employeeRights.view_employees" :to="{ name: 'employee-card-detail', params: { id: employee.ID } }" class="timesheet-employee-link" :title="employee.is_itr ? 'Открыть карточку сотрудника ИТР' : 'Открыть карточку сотрудника'">{{ [employee.surname, employee.name?.trim()?.[0] ? employee.name.trim()[0] + '.' : '', employee.middle_name?.trim()?.[0] ? employee.middle_name.trim()[0] + '.' : ''].filter(Boolean).join(' ') }}</router-link><span v-else>{{ [employee.surname, employee.name?.trim()?.[0] ? employee.name.trim()[0] + '.' : '', employee.middle_name?.trim()?.[0] ? employee.middle_name.trim()[0] + '.' : ''].filter(Boolean).join(' ') }}</span></div> <!-- новый код chat: фон перенесён на ячейку -->
                 </div>
                 <div class="work-timesheet-days-column days-grid" :style="{ '--days-count': daysInMonth }">
                     <!-- ????? ??? chat: ?????? ?????? ????? ?????? ???? ?????????? ????? ??? -->
@@ -134,6 +134,8 @@
 </template>
 
 <script setup>
+import { employeeRights } from '../../../utils/agreementAccess';
+
 import { computed, onMounted, ref, onBeforeUnmount, nextTick } from 'vue'; // новый код chat: фокус после включения редактирования
 import { normalizeTimesheetValue, timesheetRange, planTimesheetPaste, copyTimesheetRange, planTimesheetEdit, timesheetFillRange, planTimesheetFill } from '../../../utils/timesheetClipboard'; // новый код chat: операции с историей отмены
 import api from '../../../api';

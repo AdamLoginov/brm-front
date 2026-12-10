@@ -58,7 +58,7 @@
                         <td v-if="editingList" class="daily-check"><input v-model="enabledDraft[employee.employee_card_id]" type="checkbox" class="form-check-input" :disabled="busy" :aria-label="'Суточные: ' + employee.employee_name"></td>
                         <td class="daily-number">{{ index + 1 }}</td> <!-- новый код chat: номер строки -->
                         <td class="daily-name" :class="{'daily-transferred':!employee.is_assigned, 'daily-itr-cell':employee.is_itr, 'daily-dismissed-name':dismissedInCurrentMonth(employee)}" :title="employee.employee_name + (employee.is_assigned ? '' : ' — больше не закреплён за договором')"> <!-- новый код chat: фон увольнения в выбранном месяце -->
-                            <router-link :to="{ name: 'employee-card-detail', params: { id: employee.employee_card_id } }" class="timesheet-employee-link" :title="employee.is_itr ? 'Открыть карточку сотрудника ИТР' : 'Открыть карточку сотрудника'">{{ shortName(employee) }}</router-link> <!-- новый код chat: фон перенесён на ячейку -->
+                            <router-link v-if="employeeRights.view_employees" :to="{ name: 'employee-card-detail', params: { id: employee.employee_card_id } }" class="timesheet-employee-link" :title="employee.is_itr ? 'Открыть карточку сотрудника ИТР' : 'Открыть карточку сотрудника'">{{ shortName(employee) }}</router-link><span v-else>{{ shortName(employee) }}</span> <!-- новый код chat: фон перенесён на ячейку -->
                         </td>
 <!-- новый код chat: отсутствие на объекте отображается серым -->
                         <td v-for="cell in employee.cells.filter(cell => cell.state !== 'dismissed')" :key="cell.date" class="daily-day" :style="cell.mark === 'Н' || cell.mark === 'О' ? {backgroundColor: '#CED4DA'} : undefined" :class="isPreviewCovered(employee, cell) ? (cell.state === 'unpaid' ? 'daily-preview-worked' : 'daily-preview') : (cell.mark === 'Н' || cell.mark === 'О' ? 'daily-not-working' : `daily-${cell.state}`)" :title="isPreviewCovered(employee, cell) ? `${cell.date}: будет оплачен после фиксации выдачи` : cellTitle(cell)">{{ cell.mark === 'О' ? 'Н' : cell.mark }}</td> <!-- новый код chat: закрытые дни вынесены в объединённую ячейку -->
@@ -90,6 +90,8 @@
 <!-- --------- конец нового кода chat -->
 
 <script setup>
+import { employeeRights } from '../../../utils/agreementAccess';
+
 // --------- новый код chat: календарь, прогноз и атомарная массовая выдача
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';

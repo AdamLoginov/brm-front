@@ -43,7 +43,7 @@ const putAgreementId= async(id) => {
 
 const getEmployeeCardHandler = async() =>{
     try{
-        const res = await api.get('/employeecards');
+        const res = await api.get('/employee-options');
         cards.value = res.data;
         cards.value.forEach(item => item.check = item.agreement_id !== agreementId ? false : true);
         console.log('[Employee] ', res.data);

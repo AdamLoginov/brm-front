@@ -61,7 +61,7 @@
 
                             <div class="employee-work-group">
                                 <h3>Условия оплаты</h3>
-                                <div>
+                                <div v-if="employeeRights.view_employee_salary">
                                     <label for="update-employee-salary_rate" class="form-label">Ставка за смену, ₽</label>
                                     <MoneyInputComponent id="update-employee-salary_rate" v-model="formData.salary_rate" class="form-control form-control-sm" placeholder="3 000" />
                                 </div>
@@ -114,6 +114,8 @@
 </template>
 
 <script setup>
+import { employeeRights } from '../../../utils/agreementAccess';
+
 import { onMounted, reactive, ref, watch } from 'vue';
 import api from '../../../api';
 // --------- новый код chat: специализации, телефоны и денежные поля

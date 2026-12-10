@@ -429,7 +429,7 @@ const getExpensesHandler = async()=>{
 
 const getAllManagerCardHandler = async() =>{
     try{
-        const res = await api.get('/employeecards');
+        const res = await api.get('/employee-options');
         managerCards.value = res.data;
         console.log(res.data)
     }catch(err){

@@ -68,7 +68,7 @@
                 <router-link :to="{ name: 'employee-card-detail', params: { id: row.employee.ID } }" class="employee-link">{{ row.name }}</router-link>
                 <span class="employee-status">{{ row.employee.status ? 'Уволен' : 'Работает' }}</span>
                 <div class="totals"><span :class="row.missingFields ? 'state-missing' : 'state-filled'">Пустых полей: {{ row.missingFields }}</span><span :class="row.missingDocuments ? 'state-missing' : 'state-filled'">Категорий без файлов: {{ row.missingDocuments }}</span></div>
-                <div class="employee-actions"><router-link :to="{ name: 'employee-card-update', params: { id: row.employee.ID } }">Заполнить данные</router-link><router-link :to="{ name: 'employee-card-document-create', params: { id: row.employee.ID } }">Добавить файл</router-link></div>
+                <div v-if="employeeRights.edit_employees" class="employee-actions"><router-link :to="{ name: 'employee-card-update', params: { id: row.employee.ID } }">Заполнить данные</router-link><router-link :to="{ name: 'employee-card-document-create', params: { id: row.employee.ID } }">Добавить файл</router-link></div>
               </th>
               <td v-if="visibleGroups.length" class="employee-data">
                 <div class="employee-data-groups">
@@ -95,6 +95,7 @@
 </template>
 
 <script setup>
+import { employeeRights } from '../../../utils/agreementAccess';
 // новый код chat: единая загрузка, выбор столбцов и фильтрация без повторных запросов карточек
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import api from '../../../api';
