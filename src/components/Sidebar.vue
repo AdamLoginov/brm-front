@@ -39,7 +39,7 @@
     <footer>
       <details ref="profileMenu" @keydown.esc.stop="closeProfile(true)">
         <summary :title="collapsed ? userLabel : undefined" :aria-label="'Меню пользователя: ' + userLabel">
-          <span class="avatar" aria-hidden="true">{{ user?.login?.slice(0, 1).toLocaleUpperCase('ru') || 'Б' }}</span>
+          <span class="avatar" aria-hidden="true">{{ userLogin.slice(0, 1).toLocaleUpperCase('ru') || 'Б' }}</span>
           <span v-if="!collapsed" class="profile-text"><strong>{{ userLabel }}</strong><small>Учётная запись</small></span>
           <i v-if="!collapsed" class="bi bi-three-dots" aria-hidden="true"></i>
         </summary>
@@ -47,7 +47,6 @@
           <router-link :to="{ name: 'users-all' }" :class="{ selected: route.path.startsWith('/users') }" @click="closeProfile(); emit('navigate')"><i class="bi bi-person-gear" aria-hidden="true"></i>Пользователи</router-link>
           <router-link :to="{ name: 'activity-log' }" exact-active-class="selected" @click="closeProfile(); emit('navigate')"><i class="bi bi-clock-history" aria-hidden="true"></i>Журнал действий</router-link> <!-- новый код chat -->
           <router-link :to="{ name: 'system-notifications' }" exact-active-class="selected" @click="closeProfile(); emit('navigate')"><i class="bi bi-gear" aria-hidden="true"></i>Системы</router-link>
-          <button v-if="userFailed" type="button" @click="getUserHandler"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Повторить загрузку</button>
           <button type="button" class="logout" :disabled="loggingOut" @click="handleLogout"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>{{ loggingOut ? 'Выходим…' : 'Выйти' }}</button>
         </div>
       </details>
@@ -62,7 +61,6 @@ import { employeeRights } from '../utils/agreementAccess';
 // новый код chat: разделы меню, загрузка пользователя и завершение сеанса
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
-import api from '../api';
 import { notificationsState, startNotifications, stopNotifications, refreshNotifications } from '../utils/notifications';
 import { clearFileAccess } from '../utils/fileAccess';
 import { tasksState, startTaskCount, stopTaskCount, refreshTaskCount } from '../utils/tasks'; // новый код chat
@@ -97,27 +95,35 @@ const activeSection = computed(() => {
   if (/^\/(dialogs|email)(\/|$)/.test(path)) return 'dialogs';
   return path === '/notifications' ? 'notifications' : '';
 });
-const user = ref(null);
-const userFailed = ref(false);
-const userLabel = computed(() => user.value?.login || (userFailed.value ? 'Профиль недоступен' : 'Загрузка…'));
+const userLogin = ref('');
+const userLabel = computed(() => userLogin.value || 'Учётная запись');
 const profileMenu = ref(null);
 const loggingOut = ref(false);
 const logoutError = ref('');
-let currentUserToken = '';
-let userRequest = 0;
-const getUserHandler = async () => {
-  const request = ++userRequest;
-  const requestToken = localStorage.getItem('user-token');
-  const userId = localStorage.getItem('user-id');
-  userFailed.value = false;
-  if (!requestToken || !userId) { user.value = null; userFailed.value = true; return; }
+let currentUserId = null;
+// Для подписи меню достаточно логина, который сервер уже передал при входе.
+function syncProfile() {
+  let login = '', userId = null;
   try {
-    const { data } = await api.get('/users/' + encodeURIComponent(userId));
-    if (request === userRequest && requestToken === localStorage.getItem('user-token')) user.value = data;
-  } catch {
-    if (request === userRequest && requestToken === localStorage.getItem('user-token')) userFailed.value = true;
+    const token = localStorage.getItem('user-token');
+    if (token) {
+      const payload = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      const bytes = Uint8Array.from(atob(payload), char => char.charCodeAt(0));
+      const claims = JSON.parse(new TextDecoder().decode(bytes));
+      login = typeof claims.login === 'string' ? claims.login : '';
+      userId = claims.user_id;
+    }
+  } catch { /* При завершении сеанса показываем нейтральную подпись. */ }
+  userLogin.value = login;
+  if (userId !== currentUserId) {
+    currentUserId = userId;
+    refreshNotifications(1, true);
+    refreshTaskCount(true);
   }
-};
+}
+function profileStorageChanged(event) {
+  if (event.key === 'user-token' || event.key === null) syncProfile();
+}
 const closeProfile = (restoreFocus = false) => {
   if (!profileMenu.value?.open) return;
   profileMenu.value.open = false;
@@ -141,17 +147,10 @@ const handleLogout = async () => {
 };
 watch(() => route.fullPath, () => {
   closeProfile();
-  const token = localStorage.getItem('user-token') || '';
-  if (token !== currentUserToken) {
-    currentUserToken = token;
-    user.value = null;
-    getUserHandler();
-    refreshNotifications(1, true);
-    refreshTaskCount(true); // новый код chat: смена пользователя
-  }
+  syncProfile();
 }, { immediate: true });
-onMounted(() => { startNotifications(); startTaskCount(); document.addEventListener('pointerdown', outsideProfile); }); // новый код chat
-onBeforeUnmount(() => { userRequest++; stopNotifications(); stopTaskCount(); document.removeEventListener('pointerdown', outsideProfile); }); // новый код chat
+onMounted(() => { window.addEventListener('storage', profileStorageChanged); startNotifications(); startTaskCount(); document.addEventListener('pointerdown', outsideProfile); }); // новый код chat
+onBeforeUnmount(() => { window.removeEventListener('storage', profileStorageChanged); stopNotifications(); stopTaskCount(); document.removeEventListener('pointerdown', outsideProfile); }); // новый код chat
 </script>
 
 <style scoped>

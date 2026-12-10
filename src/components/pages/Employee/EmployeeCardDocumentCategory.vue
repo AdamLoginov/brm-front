@@ -45,6 +45,7 @@
                                 <!-- новый код chat: переименование в строке выбранной категории -->
                                 <form v-if="renamingID===category.ID" class="category-rename" @submit.prevent="rename(category)">
                                     <input v-model="renameText" v-focus-rename aria-label="Новое название категории" required class="form-control form-control-sm" :disabled="busy" @keydown.esc.stop="!busy && (renamingID=null)">
+                                    <label class="form-check mt-2"><input v-model="editHasExpiry" class="form-check-input" type="checkbox" :disabled="busy"> Есть срок действия</label>
                                     <div class="d-flex flex-wrap gap-1 mt-1">
                                         <button class="btn btn-primary btn-sm" :disabled="busy || !renameText.trim()">Сохранить</button>
                                         <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="renamingID=null">Отмена</button>
@@ -53,7 +54,7 @@
                                 <span v-else class="category-name">{{ category.category_name }}</span>
                                 <select class="form-select form-select-sm category-group-select" :class="{'category-group-empty': !category.group_id}" :value="category.group_id || ''" :aria-label="'Надкатегория для ' + category.category_name" :disabled="busy || loading" @change="assignGroup(category,$event)"><option value="">Без группы</option><option v-for="group in groups" :key="group.ID" :value="group.ID">{{ group.name }}</option></select> <!-- новый код chat: подсветка категории без группы -->
                                 <div class="category-actions">
-                                    <button type="button" class="btn btn-sm text-primary" :disabled="busy" :aria-label="'Переименовать ' + category.category_name" title="Переименовать" @click="startRename(category)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                                    <button type="button" class="btn btn-sm text-primary" :disabled="busy" :aria-label="'Изменить категорию ' + category.category_name" title="Изменить категорию" @click="startRename(category)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
                                     <button type="button" class="btn btn-sm text-danger" :disabled="busy" :aria-label="'Удалить ' + category.category_name" title="Удалить" @click="remove(category)"><i class="bi bi-trash" aria-hidden="true"></i></button>
                                 </div>
                             </li>
@@ -81,10 +82,11 @@ const hasExpiry = ref(false);
 const modalElement = ref(null), categories = ref([]), name = ref('');
 const busy = ref(false), loading = ref(false), error = ref('');
 // новый код chat: после сохранения обновляем и селект в форме загрузки.
-const renamingID=ref(null),renameText=ref('');
+const renamingID=ref(null),renameText=ref(''),editHasExpiry=ref(false);
 const vFocusRename={mounted:element=>element.focus()};
 function startRename(category){
     renameText.value=category.category_name;
+    editHasExpiry.value=category.has_expiry === true;
     renamingID.value=category.ID;
     error.value='';
 }
@@ -93,9 +95,9 @@ async function rename(category){
     if(busy.value || !categoryName)return;
     busy.value=true;error.value='';
     try{
-        await api.put('/employeescard/document/category/'+category.ID+'/name',{category_name:categoryName});
+        await api.put('/employeescard/document/category/'+category.ID+'/name',{category_name:categoryName,has_expiry:editHasExpiry.value});
         if(disposed)return;
-        categories.value=sortCategories(categories.value.map(item=>item.ID===category.ID?{...item,category_name:categoryName}:item));
+        categories.value=sortCategories(categories.value.map(item=>item.ID===category.ID?{...item,category_name:categoryName,has_expiry:editHasExpiry.value}:item));
         emit('changed',categories.value);
         renamingID.value=null;
     }catch(err){if(!disposed)error.value=errorText(err);}
