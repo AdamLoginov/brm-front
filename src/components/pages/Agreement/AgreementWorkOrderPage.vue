@@ -87,7 +87,14 @@
                     <div v-if="shift.tasks.length" class="saved-works-scroll">
                         <table class="saved-works-table">
                             <colgroup><col style="width:30px"><col><col style="width:50px"><col style="width:85px"><col style="width:75px"><col style="width:160px"><col style="width:120px"></colgroup>
-                            <thead><tr><th>№</th><th>Наименование работы</th><th class="text-center">Ед.</th><th>Объём</th><th class="text-center">Чел.-ч</th><th class="text-center">Позиция</th><th class="text-center">Блок</th></tr></thead> <!-- новый код chat: отдельная узкая колонка единиц -->
+                            <thead><tr><th>№</th><th>Наименование работы</th><th class="text-center">Ед.</th><th>Объём</th><th class="text-center">Чел.-ч</th><th class="text-center">Позиция</th><th class="text-center">Блок
+                                <button type="button" class="shift-copy btn btn-link btn-sm" aria-label="Скопировать работы смены" title="Скопировать работы смены" @click="copyShift(shift, worked)">
+                                    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+                                        <rect x="5.5" y="5.5" width="8" height="9" rx="1.5"/>
+                                        <path d="M10.5 4V3a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v6A1.5 1.5 0 0 0 4 10.5"/>
+                                    </svg>
+                                </button>
+                            </th></tr></thead> <!-- новый код chat: отдельная узкая колонка единиц -->
                             <tbody><template v-for="(task,index) in shift.tasks" :key="task.ID">
                                 <tr :id="'book-task-'+task.ID" class="saved-work-row" :class="{'accounted-row':task.accounted,'linked-task':String(task.ID)===linkedTaskID}"> <!-- новый код chat -->
                                     <td class="text-secondary text-center">{{ index+1 }}</td>
@@ -108,11 +115,13 @@
         <!-- --------- конец нового кода chat -->
         <WorkOrderShiftComponent v-if="editor&&selectedDay" :key="editor.key" :agreement-id="agreementID" :day-id="dayID" :date="selectedDay.date" :shift="editor.shift" :refs="refs" :materials="materials" @close="editor=null" @saved="saved" />
     </template>
+    <div v-if="copyMessage" class="position-fixed bottom-0 end-0 m-3 bg-white border rounded shadow-sm px-3 py-2" role="status">{{ copyMessage }}</div>
     <WorkOrderBookModal v-if="createOpen" :agreement-id="agreementID" @close="createOpen=false" @created="created" />
     <WorkOrderImportModal v-if="importOpen&&book" :agreement-id="agreementID" :book="book" @close="importOpen=false" @saved="importSaved" /> <!-- новый код chat -->
     <WorkOrderReferenceModal v-if="referencesOpen" :agreement-id="agreementID" :refs="refs" @close="referencesOpen=false" @changed="loadReferences" />
 </div></template>
 <script setup>
+import { copyPlainText } from '../../../utils/copyPlainText';
 // --------- новый код chat: Excel использует существующий авторизованный API
 import WorkOrderImportModal from './WorkOrderImportModal.vue';
 import {nextTick} from 'vue'; // новый код chat: переход к работе после загрузки книги
@@ -179,6 +188,32 @@ const taskPositionName = id => {
 const materialName = id => materials.value.find(material => material.ID === id)?.name || `Материал № ${id}`;
 const materialUnitName = id => unitName(materials.value.find(material => material.ID === id)?.unit_id);
 // --------- конец нового кода chat
+const copyMessage = ref('');
+let copyTimer;
+onBeforeUnmount(() => clearTimeout(copyTimer));
+
+async function copyShift(shift, worked) {
+    const date = selectedDay.value.date.split('-').reverse().join('.');
+    const name = shopName(shift.workshop_id).trim();
+    const shop = name.replace(/^(?:цех\s*)?№?\s*(\d+)$/i, 'Цех № $1');
+    const lines = [`----- ${date} ${shop}. Смена ${shift.number}. ${shift.employees.length} человек. ${quantityDisplay(worked, 2)} чел. час.-----`];
+    for (const [index, task] of shift.tasks.entries()) {
+        const volume = workQuantity(task) ? quantityDisplay(workQuantity(task), 3) : '—';
+        const quantity = task.unit_id ? volume + ' ' + unitName(task.unit_id) : volume;
+        const hours = task.hours_not_specified ? '—' : quantityDisplay(task.hours_hundredths, 2);
+        const position = taskPositionName(task.position_id);
+        const block = taskBlockName(task);
+        lines.push(`${index + 1}. ${task.name.trim()} - ${quantity} - ${hours} чел. час - ${position === '—' ? '—' : 'поз. ' + position} - ${block === '—' ? 'без блока' : block};`);
+    }
+    try {
+        await copyPlainText(lines.join('\n'));
+        copyMessage.value = 'Работы смены скопированы';
+    } catch {
+        copyMessage.value = 'Не удалось скопировать работы смены';
+    }
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(() => { copyMessage.value = ''; }, 3000);
+}
 const loadReferences = async (change) => { // новый код chat: после переноса обновляются и сохранённые работы
     const id = agreementID.value;
     try {
@@ -260,6 +295,7 @@ watch(()=>route.fullPath,async path=>{
 },{immediate:true});onBeforeUnmount(()=>version++);
 </script>
 <style scoped>
+.shift-copy { position:absolute; right:3px; top:50%; transform:translateY(-50%); padding:2px 4px; border:0; line-height:1; }
 .saved-works-table .linked-task>td {background:#e2efff;box-shadow:inset 0 1px #93baf0,inset 0 -1px #93baf0;}
 .saved-works-table .linked-task>td:first-child {border-left:3px solid #0d6efd;}
 /* --------- новый код chat: сводка часов в стиле карточек смен и статистики расходов */
