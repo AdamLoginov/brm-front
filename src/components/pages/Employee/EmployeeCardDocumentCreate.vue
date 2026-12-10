@@ -19,6 +19,7 @@
                         <option v-for="category in group.items" :key="category.ID" :value="category.ID">{{ category.category_name }}</option>
                     </optgroup>
                 </select>
+                <label v-if="requiresExpiry" class="form-label mt-2">Действителен до<input v-model="expiresOn" type="date" required class="form-control form-control-sm" :disabled="isSubmit"></label>
                 <div class="document-file-block">
                     <!-- новый код chat: выбор и предварительный просмотр файлов как в задачах -->
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -70,6 +71,8 @@ const formData = reactive({
 
 const categorys = ref([]);
 // новый код chat: категории без надкатегории идут последними
+const expiresOn=ref('');
+const requiresExpiry=computed(()=>categorys.value.find(c=>c.ID===formData.category_employee_document_id)?.has_expiry);
 const categoryGroups = computed(() => {
     const groups = new Map();
     for (const category of categorys.value) {
@@ -124,12 +127,13 @@ const SendEmail = async()=>{
         // новый код chat: каждый файл сохраняется как отдельный документ
         for (const file of [...files.value]) {
             const payload = new FormData();
+            if(requiresExpiry.value) payload.append('expires_on',expiresOn.value);
             payload.append('category_employee_document_id', formData.category_employee_document_id);
             payload.append('file', file.source);
             await api.post(`/employeescard/${route.params.id}/document/create`, payload);
             files.value = files.value.filter(item => item.id !== file.id);
         }
-        formData.category_employee_document_id = "no";
+        expiresOn.value=""; formData.category_employee_document_id = "no";
     }catch(err){
         const reason = typeof err.response?.data === 'string' ? err.response.data : 'Попробуйте ещё раз.';
         uploadError.value = `Не удалось загрузить «${files.value[0]?.name}». ${reason}`;

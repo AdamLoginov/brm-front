@@ -35,6 +35,7 @@
                             <input id="employee-document-category-name" v-model="name" class="form-control form-control-sm" placeholder="Наименование категории" required :disabled="busy || loading">
                             <label for="new-category-group" class="form-label mt-2">Надкатегория</label>
                             <select id="new-category-group" v-model="newGroupID" class="form-select form-select-sm" :disabled="busy || loading"><option :value="null">Без группы</option><option v-for="group in groups" :key="group.ID" :value="group.ID">{{ group.priority }} · {{ group.name }}</option></select>
+                            <label class="form-check mt-2"><input v-model="hasExpiry" type="checkbox" class="form-check-input" :disabled="busy || loading"> Есть срок действия</label>
                             <button type="submit" class="btn btn-primary btn-sm mt-2" :disabled="busy || loading || !name.trim()">{{ busy ? 'Сохранение…' : 'Создать' }}</button>
                         </form>
                         <div v-if="loading" class="text-secondary" role="status">Загрузка…</div>
@@ -76,6 +77,7 @@ import { ref, onBeforeUnmount } from 'vue';
 import { Modal } from 'bootstrap/dist/js/bootstrap.bundle.min.js';
 import api from '../../../api';
 const emit = defineEmits(['changed', 'created']);
+const hasExpiry = ref(false);
 const modalElement = ref(null), categories = ref([]), name = ref('');
 const busy = ref(false), loading = ref(false), error = ref('');
 // новый код chat: после сохранения обновляем и селект в форме загрузки.
@@ -158,7 +160,7 @@ const open = async () => {
     if (busy.value) return;
     const version = ++requestVersion;
     renamingID.value=null;
-    name.value = ''; error.value = ''; loading.value = true;
+    hasExpiry.value=false; name.value = ''; error.value = ''; loading.value = true;
     modal ||= new Modal(modalElement.value, {backdrop:'static', keyboard:false});
     modal.show();
     try {
@@ -175,12 +177,12 @@ const save = async () => {
     if (busy.value || loading.value || !name.value.trim()) return;
     busy.value = true; error.value = '';
     try {
-        const {data} = await api.post('/employeescard/document/category/create', {category_name:name.value.trim(),group_id:newGroupID.value}); // новый код chat
+        const {data} = await api.post('/employeescard/document/category/create', {has_expiry:hasExpiry.value,category_name:name.value.trim(),group_id:newGroupID.value}); // новый код chat
         if (disposed) return;
         categories.value = sortCategories([...categories.value, data]);
         emit('changed', categories.value);
         emit('created', data);
-        name.value = '';
+        hasExpiry.value=false; name.value = '';
         modal?.hide();
     } catch(err) { if (!disposed) error.value = errorText(err); }
     finally { busy.value = false; }

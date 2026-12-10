@@ -32,7 +32,7 @@
                     </div>
                     <div class="task-meta">
                         <span title="Исполнители"><i class="bi bi-people me-1" aria-hidden="true"></i>{{ taskAssignees(task).map(taskUserName).join(', ') || 'Не назначены' }}</span>
-                        <span class="task-author">От: {{ taskUserName(task.from_user_card) }}</span>
+                        <span class="task-author">От: {{ task.from_user_id ? taskUserName(task.from_user_card) : 'системы' }}</span>
                         <time :datetime="task.CreatedAt">Создана: {{ getCreateDate(task.CreatedAt) }} · {{ getCreateTime(task.CreatedAt) }}</time> <!-- новый код chat: различаем даты создания и выполнения -->
                         <time v-if="task.due_date" :datetime="task.due_date" title="До этой даты включительно">Выполнить до: {{ task.due_date.split('-').reverse().join('.') }}</time> <!-- новый код chat -->
                         <template v-if="task.status">

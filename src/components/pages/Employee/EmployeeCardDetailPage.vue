@@ -136,10 +136,10 @@
                 <tbody v-for="group in documentGroups" :key="group.id">
                   <!-- новый код chat: заголовок надкатегории с иконкой и количеством документов -->
                   <tr class="document-group-heading"><th colspan="5" scope="rowgroup"><div class="document-group-title"><span class="document-group-icon"><i class="bi bi-folder2" aria-hidden="true"></i></span><h3>{{ group.name }}</h3><span class="document-group-count">{{ group.items.length }}</span></div></th></tr>
-                  <tr v-for="(document, index) in group.items" :key="document.ID">
+                  <tr v-for="(document, index) in group.items" :key="document.ID" :class="{'expired-document': document.expires_on && document.expires_on < today}">
                   <td class="text-center text-secondary">{{ index + 1 }}</td>
                   <!-- новый код chat: подписи документов в мобильном списке -->
-                  <td data-label="Категория" :title="document.category_document_card?.category_name || 'Без категории'">{{ document.category_document_card?.category_name || 'Без категории' }}</td>
+                  <td data-label="Категория" :title="document.category_document_card?.category_name || 'Без категории'">{{ document.category_document_card?.category_name || 'Без категории' }}<small v-if="document.expires_on" class="d-block text-secondary">До {{ document.expires_on.split('-').reverse().join('.') }}</small></td>
                   <td data-label="Файл"><a :href="documentFileUrl(document.ID)" :title="document.file_name" :aria-label="'Открыть файл: ' + document.file_name" target="_blank" rel="noopener" class="employee-file-link" @click.prevent="openDocument(document)"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>{{ document.file_name }}</span></a></td>
                   <!-- новый код chat: короткая дата только для мобильной строки документа -->
                   <td class="text-nowrap text-secondary" data-label="Добавлен" :title="displayDate(document.CreatedAt)"><span class="document-date-desktop">{{ displayDate(document.CreatedAt) }}</span><span class="document-date-mobile">{{ displayDate(document.CreatedAt).replace(/\.(\d{2})(\d{2})$/, '.$2') }}</span></td>
@@ -168,9 +168,10 @@
         </optgroup>
       </select>
     </label>
+    <label v-if="categories.find(c=>c.ID===selectedCategory)?.has_expiry" class="form-label">Действителен до<input v-model="expiresOn" type="date" class="form-control form-control-sm"></label>
     <p v-if="categoryError" class="alert alert-danger mt-2 mb-0" role="alert">{{ categoryError }}</p>
     <template #footer><button class="btn btn-outline-secondary btn-sm" :disabled="savingCategory" @click="editedDocument=null">Отмена</button>
-      <button class="btn btn-primary btn-sm" :disabled="savingCategory || !categories.length || !selectedCategory || selectedCategory===editedDocument.category_employee_document_id" @click="saveCategory">Сохранить</button></template>
+      <button class="btn btn-primary btn-sm" :disabled="savingCategory || !categories.length || !selectedCategory || (selectedCategory===editedDocument.category_employee_document_id && expiresOn===(editedDocument.expires_on || '')) || (categories.find(c=>c.ID===selectedCategory)?.has_expiry && !expiresOn)" @click="saveCategory">Сохранить</button></template>
   </WorkOrderDialog>
 </template>
 
@@ -224,6 +225,12 @@ const loading = ref(true);
 const errorMessage = ref('');
 const deletingID = ref(null);
 // новый код chat: выбор категории и обновление групп и фотографии в открытой карточке.
+const expiresOn=ref('');
+const dateFormatter = new Intl.DateTimeFormat('sv-SE', {timeZone:'Europe/Moscow', year:'numeric', month:'2-digit', day:'2-digit'});
+const today = ref(dateFormatter.format(new Date()));
+let dateTimer;
+onMounted(()=>{dateTimer=setInterval(()=>{today.value=dateFormatter.format(new Date())},60000)});
+onBeforeUnmount(()=>clearInterval(dateTimer));
 const editedDocument=ref(null), categories=ref([]), selectedCategory=ref(0), savingCategory=ref(false), categoryError=ref('');
 const categoryGroups=computed(()=>{
   const groups=new Map();
@@ -236,6 +243,7 @@ const categoryGroups=computed(()=>{
 });
 async function editCategory(doc){
   editedDocument.value=doc;
+  expiresOn.value=doc.expires_on || '';
   selectedCategory.value=doc.category_document_card?.ID || 0;
   categories.value=[];categoryError.value='';
   try{
@@ -249,9 +257,9 @@ async function saveCategory(){
   if(!category || savingCategory.value)return;
   savingCategory.value=true;categoryError.value='';
   try{
-    await api.put('/employeescard/document/reclassify/'+doc.ID,{category_employee_document_id:category.ID});
+    await api.put('/employeescard/document/reclassify/'+doc.ID,{category_employee_document_id:category.ID,expires_on:expiresOn.value});
     doc.category_employee_document_id=category.ID;
-    doc.category_document_card=category;
+    doc.category_document_card=category; doc.expires_on=category.has_expiry ? expiresOn.value : '';
     editedDocument.value=null;
     await getAvatarHandler();
   }catch(e){categoryError.value=typeof e.response?.data==='string'?e.response.data.trim():'Не удалось сохранить категорию.';}
@@ -336,6 +344,7 @@ onMounted(getEmployeeCardDetailHandler);
 </script>
 
 <style scoped>
+.employee-document-table tr.expired-document > td {background-color:#fbe9eb;}
 /* новый код chat: уведомление как в списке сотрудников */
 .copy-feedback { position: fixed; right: 20px; bottom: 20px; z-index: 1090; padding: 12px 16px; max-width: calc(100vw - 40px); border: 1px solid #dfe5ed; border-radius: 10px; background: #fff; color: #218259; box-shadow: 0 4px 20px #26344518; font-size: 13px; overflow-wrap: anywhere; }
 /* --------- новый код chat: единое оформление карточки с формами сотрудника */

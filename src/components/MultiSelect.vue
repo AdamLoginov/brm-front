@@ -19,6 +19,7 @@
         </div>
 
         <!-- Выпадающий список -->
+        <Teleport to="body" :disabled="!portal">
         <div v-if="isOpen" ref="menuRef" class="multi-select-dropdown" style="font-size: 14px;">
             <!-- Поиск -->
             <div v-if="searchable" class="mb-2">
@@ -43,6 +44,7 @@
                 Ничего не найдено
             </div>
         </div>
+        </Teleport>
     </div>
 </template>
 
@@ -54,6 +56,7 @@ import { createPopper } from '@popperjs/core'
 
 
 const props = defineProps({
+    portal: Boolean, // вывод поверх ограничивающих контейнеров страницы
     // новый код chat: включается только там, где выбранные значения нужны без тегов
     plainSelection: {
         type: Boolean,
@@ -119,7 +122,7 @@ const selectRef = ref(null)
 const menuRef = ref(null)
 watch(menuRef, (menu, previous, onCleanup) => {
     const anchor = selectRef.value
-    if (!menu || !anchor?.closest('dialog.entry-window')) return
+    if (!menu || !anchor || (!props.portal && !anchor.closest('dialog.entry-window'))) return
     const resize = () => { menu.style.width = anchor.getBoundingClientRect().width + 'px' }
     resize()
     const popup = createPopper(anchor, menu, {
@@ -241,7 +244,8 @@ const filteredOptions = computed(() => {
 const handleClickOutside = (event) => {
     if (
         selectRef.value &&
-        !selectRef.value.contains(event.target)
+        !selectRef.value.contains(event.target) &&
+        !menuRef.value?.contains(event.target)
     ) {
         isOpen.value = false
         search.value = ''
