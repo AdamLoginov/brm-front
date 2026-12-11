@@ -10,6 +10,7 @@ export const navigationGroups = [
             {label: 'Ведомости объёмов', route: 'agreement-work-order-positions', icon: 'bi-file-earmark-spreadsheet', monthlyReport: true},
             {label: 'Склад', route: 'agreement-warehouse', icon: 'bi-box-seam'},
             {label: 'Документы', route: 'agreement-documents', icon: 'bi-folder2-open'}, // новый код chat
+            {label: 'План работ', route: 'agreement-work-plan', icon:'bi-bar-chart-steps'},
         ],
     },
     {

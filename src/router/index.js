@@ -98,6 +98,7 @@ const routes = [
     component: AgreementSalaryPage,
     meta: {requiresAuth: true},
     children: [
+      { path: 'work-plan', name:'agreement-work-plan', component: () => import('../components/pages/Agreement/AgreementWorkPlan.vue') },
       { path: 'work-orders', name: 'agreement-work-orders', component: () => import('../components/pages/Agreement/AgreementWorkOrderPage.vue') }, // новый код chat
       // --------- новый код chat: отчёты выбранной или последней книги договора
       {

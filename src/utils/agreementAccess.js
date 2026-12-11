@@ -6,7 +6,7 @@ export const employeeRights = ref({});
 export const grants = ref({});
 export const accessRevision = ref(0);
 export const routeSections = {
- 'agreement-work-orders':'work-orders', 'agreement-work-order-timesheet':'work-timesheet',
+ 'agreement-work-plan':'work-plan', 'agreement-work-orders':'work-orders', 'agreement-work-order-timesheet':'work-timesheet',
  'agreement-work-order-positions':'work-positions', 'agreement-warehouse':'warehouse',
  'agreement-documents':'documents','agreement-transfer':'documents','agreement-completed-act':'documents','agreement-statement':'documents',
  'agreement-contacts':'contacts','agreement-timesheet-detail':'timesheet','agreement-employee-append':'timesheet',
