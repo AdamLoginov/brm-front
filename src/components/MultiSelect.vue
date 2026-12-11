@@ -2,7 +2,7 @@
     <div ref="selectRef" class="multi-select">
 
         <!-- Основное поле -->
-        <div class="form-select form-select-sm multi-select-control" :class="{ 'is-open': isOpen }" @click="toggleDropdown">
+        <div class="form-select form-select-sm multi-select-control" :class="{ 'is-open': isOpen }" :aria-disabled="disabled" @click="toggleDropdown">
             <!-- Если что-то выбрано -->
             <!-- новый код chat: обычный текст выбранных значений в стиле Bootstrap select -->
             <span v-if="plainSelection && modelValue.length" class="multi-select-plain" :title="modelValue.map(getLabel).join(', ')">{{ modelValue.map(getLabel).join(', ') }}</span>
@@ -19,7 +19,7 @@
         </div>
 
         <!-- Выпадающий список -->
-        <Teleport to="body" :disabled="!portal">
+        <Teleport :to="(portal && selectRef?.closest('.modal')) || 'body'" :disabled="!portal">
         <div v-if="isOpen" ref="menuRef" class="multi-select-dropdown" style="font-size: 14px;">
             <!-- Поиск -->
             <div v-if="searchable" class="mb-2">
@@ -32,12 +32,16 @@
             </div>
 
             <!-- Список -->
-            <div v-for="option in filteredOptions" :key="option[valueKey]" class="multi-select-option" @click="toggle(option[valueKey])">
+            <template v-for="(option,index) in filteredOptions" :key="option[valueKey]">
+            <div v-if="groupLabel && (!index || groupLabel(option) !== groupLabel(filteredOptions[index-1]))" class="small fw-semibold text-secondary px-2 pt-2">{{ groupLabel(option) }}</div>
+            <div class="multi-select-option" @click="toggle(option[valueKey])">
                 <input :type="multiple ? 'checkbox' : 'radio'" :name="multiple ? undefined : singleGroup" class="form-check-input me-2" :checked="modelValue.includes(option[valueKey])" @click.stop @change="toggle(option[valueKey])"> <!-- новый код chat: один или несколько вариантов -->
                 <span>
                     {{ getOptionLabel(option) }}
                 </span>
             </div>
+
+            </template>
 
             <!-- Ничего не найдено -->
             <div v-if="filteredOptions.length === 0" class="text-muted text-center py-2">
@@ -56,6 +60,8 @@ import { createPopper } from '@popperjs/core'
 
 
 const props = defineProps({
+    disabled: Boolean,
+    groupLabel: Function,
     portal: Boolean, // вывод поверх ограничивающих контейнеров страницы
     // новый код chat: включается только там, где выбранные значения нужны без тегов
     plainSelection: {
@@ -142,6 +148,7 @@ const singleGroup = useId() // новый код chat: независимые о
 
 // Открыть / закрыть
 const toggleDropdown = () => {
+    if (props.disabled) return
     isOpen.value = !isOpen.value
 
     if (!isOpen.value) {
@@ -178,6 +185,7 @@ const toggleAll = () => {
 
 // Выбор элемента
 const toggle = (id) => {
+    if (props.disabled) return
     // --------- новый код chat: одиночный выбор заменяет сотрудника и закрывает список
     if (!props.multiple) {
         emit('update:modelValue', [id])

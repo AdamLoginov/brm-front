@@ -160,14 +160,12 @@
   <!-- --------- конец нового кода chat -->
   <div v-if="copyMessage" class="copy-feedback" :class="{ 'text-danger': copyFailed }" role="status" aria-live="polite">{{ copyMessage }}</div> <!-- новый код chat: уведомление снизу -->
   <WorkOrderDialog v-if="editedDocument" compact title="Изменить категорию документа" :subtitle="editedDocument.file_name" :busy="savingCategory" @close="editedDocument=null">
-    <label class="form-label w-100">Категория
-      <select v-model="selectedCategory" class="form-select form-select-sm" :disabled="savingCategory || !categories.length">
-        <option :value="0" disabled>Выберите категорию</option>
-        <optgroup v-for="[group,items] in categoryGroups" :key="group" :label="group">
-          <option v-for="category in items" :key="category.ID" :value="category.ID">{{ category.category_name }}</option>
-        </optgroup>
-      </select>
-    </label>
+    <div id="document-category-label" class="form-label">Категория документа</div>
+                <MultiSelect portal plain-selection :multiple="false" :options="categories" label-key="category_name"
+                    :group-label="category => category.group?.name || 'Без группы'" :disabled="savingCategory || !categories.length"
+                    :model-value="selectedCategory ? [selectedCategory] : []"
+                    @update:model-value="selectedCategory = $event[0]" aria-labelledby="document-category-label"
+                    placeholder="Выберите категорию" search-placeholder="Поиск по названию категории" />
     <label v-if="categories.find(c=>c.ID===selectedCategory)?.has_expiry" class="form-label">Действителен до<input v-model="expiresOn" type="date" class="form-control form-control-sm"></label>
     <p v-if="categoryError" class="alert alert-danger mt-2 mb-0" role="alert">{{ categoryError }}</p>
     <template #footer><button class="btn btn-outline-secondary btn-sm" :disabled="savingCategory" @click="editedDocument=null">Отмена</button>
@@ -176,6 +174,7 @@
 </template>
 
 <script setup>
+import MultiSelect from '../../MultiSelect.vue';
 import { employeeRights } from '../../../utils/agreementAccess';
 
 // --------- новый код chat: представление данных и состояния карточки
@@ -232,15 +231,6 @@ let dateTimer;
 onMounted(()=>{dateTimer=setInterval(()=>{today.value=dateFormatter.format(new Date())},60000)});
 onBeforeUnmount(()=>clearInterval(dateTimer));
 const editedDocument=ref(null), categories=ref([]), selectedCategory=ref(0), savingCategory=ref(false), categoryError=ref('');
-const categoryGroups=computed(()=>{
-  const groups=new Map();
-  for(const category of categories.value){
-    const name=category.group?.name || 'Без группы';
-    if(!groups.has(name))groups.set(name,[]);
-    groups.get(name).push(category);
-  }
-  return groups;
-});
 async function editCategory(doc){
   editedDocument.value=doc;
   expiresOn.value=doc.expires_on || '';

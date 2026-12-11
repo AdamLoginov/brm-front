@@ -12,15 +12,15 @@
                     <h2>Данные документа</h2>
                     <button type="button" class="btn btn-outline-primary btn-sm" :disabled="isSubmit" @click="categoryModal?.open()"><i class="bi bi-folder-plus me-1" aria-hidden="true"></i>Категории документов</button>
                 </div>
-                <label for="employee-document-category" class="form-label">Категория документа</label>
-                <select id="employee-document-category" v-model="formData.category_employee_document_id" class="form-select form-select-sm" :disabled="isSubmit">
-                    <option value="no">Выберите категорию</option>
-                    <optgroup v-for="group in categoryGroups" :key="group.id" :label="group.name">
-                        <option v-for="category in group.items" :key="category.ID" :value="category.ID">{{ category.category_name }}</option>
-                    </optgroup>
-                </select>
+                <div id="document-category-label" class="form-label">Категория документа</div>
+                <MultiSelect portal plain-selection :multiple="false" :options="categoryGroups.flatMap(group => group.items)" label-key="category_name"
+                    :group-label="category => category.group?.name || 'Без группы'" :disabled="isSubmit"
+                    :model-value="formData.category_employee_document_id === 'no' ? [] : [formData.category_employee_document_id]"
+                    @update:model-value="formData.category_employee_document_id = $event[0]" aria-labelledby="document-category-label"
+                    placeholder="Выберите категорию" search-placeholder="Поиск по названию категории" />
                 <label v-if="requiresExpiry" class="form-label mt-2">Действителен до<input v-model="expiresOn" type="date" required class="form-control form-control-sm" :disabled="isSubmit"></label>
-                <div class="document-file-block">
+                <div class="document-file-block" :class="{ 'drag-active': dragActive }" tabindex="0" role="group" aria-label="Файлы документа"
+                     @dragover="handleDragOver" @dragleave="handleDragLeave" @drop.prevent="handleDrop">
                     <!-- новый код chat: выбор и предварительный просмотр файлов как в задачах -->
                     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
                         <!-- новый код chat: заголовок блока выбора документа -->
@@ -30,7 +30,7 @@
                                     <path d="m8 13 7-7a2.5 2.5 0 0 1 3.5 3.5l-9 9a4.5 4.5 0 0 1-6.4-6.4l10-10" />
                                 </svg>
                             </span>
-                            <div><h2>Файл документа</h2><p class="mt-1 mb-0 text-body-secondary">Выберите файл на компьютере</p></div>
+                            <div><h2>Файл документа</h2><p class="mt-1 mb-0 text-body-secondary">Выберите файлы, перетащите их сюда или вставьте через Ctrl+V.</p></div>
                         </div>
                         <label class="btn btn-outline-primary btn-sm document-upload">
                             <i class="bi bi-paperclip" aria-hidden="true"></i> Добавить файлы
@@ -56,7 +56,8 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive, onMounted } from 'vue';
+import MultiSelect from '../../MultiSelect.vue';
+import { ref, computed, reactive, onMounted, onBeforeUnmount } from 'vue';
 import EmployeeCardDocumentCategory from './EmployeeCardDocumentCategory.vue'; // новый код chat
 import TaskAttachmentPreview from '../Home/TaskAttachmentPreview.vue'; // новый код chat
 
@@ -99,12 +100,43 @@ const uploadError = ref('');
 let nextFileID = 0;
 const isSubmit = ref(false);
 
-const handleFileChange = (event) =>{
-    for (const source of event.target.files) {
+// Новый код chat: все способы добавления используют общий список предпросмотра.
+const dragActive = ref(false);
+function addFiles(sources) {
+    if (isSubmit.value) return;
+    for (const source of sources) {
         files.value.push({ id: ++nextFileID, name: source.name, mime: source.type, source });
     }
+}
+function handleFileChange(event) {
+    addFiles(event.target.files);
     event.target.value = '';
-};
+}
+function handleDragOver(event) {
+    if (!Array.from(event.dataTransfer.types).includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = isSubmit.value ? 'none' : 'copy';
+    dragActive.value = !isSubmit.value;
+}
+function handleDragLeave(event) {
+    if (!event.currentTarget.contains(event.relatedTarget)) dragActive.value = false;
+}
+function handleDrop(event) {
+    dragActive.value = false;
+    addFiles(event.dataTransfer.files);
+}
+function handlePaste(event) {
+    if (isSubmit.value || event.defaultPrevented || event.target.closest?.('.modal,[role="dialog"]')) return;
+    const clipboard = event.clipboardData;
+    if (!clipboard) return;
+    const sources = clipboard.files.length ? clipboard.files : Array.from(clipboard.items || [])
+        .filter(item => item.kind === 'file').map(item => item.getAsFile()).filter(Boolean);
+    if (!sources.length) return;
+    event.preventDefault();
+    addFiles(sources);
+}
+onMounted(() => document.addEventListener('paste', handlePaste));
+onBeforeUnmount(() => document.removeEventListener('paste', handlePaste));
 
 const getCategoryEmployeeCardDocumentHandler = async() =>{
     const version = categoriesVersion; // новый код chat: начальная загрузка не перезаписывает изменения из окна
@@ -161,6 +193,7 @@ onMounted(getCategoryEmployeeCardDocumentHandler);
 /* новый код chat: размер кнопок задаётся стандартным Bootstrap btn-sm */
 .document-form .form-control,.document-form .form-select {font-size:13px;}
 .document-file-block {margin-top:20px;padding:16px;border:1px dashed var(--bs-border-color);border-radius:8px;background:var(--bs-tertiary-bg);}
+.document-file-block.drag-active {border-color:var(--bs-primary);background:var(--bs-primary-bg-subtle);}
 .document-upload:focus-within {outline:2px solid var(--bs-primary);outline-offset:2px;}
 .document-file-icon {display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;border-radius:8px;background:var(--bs-body-bg);color:var(--bs-primary);}
 .document-remove {position:absolute;top:7px;right:3px;display:grid;place-items:center;width:22px;height:22px;padding:0;line-height:1;border:1px solid var(--bs-border-color);border-radius:50%;background:white;color:#495057;}
