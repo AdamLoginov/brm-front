@@ -119,14 +119,17 @@
                         </section>
                     </div>
                 </div>
-                <section v-for="group in groups.filter(g=>canAccess(agreementId,g.section))" :key="group.title" class="salary-record-panel">
-                    <h6 class="salary-record-heading"><span>{{ group.title }}</span><strong>{{ money(group.rows.reduce((sum, row) => sum + ((group.isPenalty && row.status !== 'active') || (group.isBonus && row.is_paid) ? 0 : Number(row.amount_kopecks)), 0)) }}</strong></h6> <!-- новый код chat: в сумму удержаний входят только актуальные штрафы -->
+                <section v-for="group in groups.filter(g=>canAccess(agreementId,g.section))" :key="group.title" class="salary-record-panel" :class="{ 'penalty-panel': group.isPenalty }">
+                    <h6 class="salary-record-heading"><span><i v-if="group.isPenalty" class="bi bi-receipt text-primary me-2" aria-hidden="true"></i>{{ group.title }}<small v-if="group.isPenalty" class="ms-2 text-secondary fw-normal">{{ group.rows.length }}</small></span><strong>{{ money(group.rows.reduce((sum, row) => sum + ((group.isPenalty && row.status !== 'active') || (group.isBonus && row.is_paid) ? 0 : Number(row.amount_kopecks)), 0)) }}</strong></h6> <!-- новый код chat: в сумму удержаний входят только актуальные штрафы -->
                     <p class="salary-record-description">{{ group.description }}</p>
                     <!-- --------- новый код chat: компактные списки вместо таблиц -->
                     <ul v-if="group.rows.length" class="salary-entry-list">
                         <li v-for="row in group.rows" :key="row.ID" class="salary-entry">
                             <div class="salary-entry-content">
-                                <div class="salary-entry-date"><i class="bi bi-calendar3" aria-hidden="true"></i><span>{{ group.dateLabel }}: {{ group.isBonus ? monthLabel : dateLabel(row.date) }}</span></div>
+                                <div class="salary-entry-date">
+                                    <i class="bi bi-calendar3" aria-hidden="true"></i>
+                                    <span><span :class="{ 'visually-hidden': group.isPenalty }">{{ group.dateLabel }}: </span>{{ group.isBonus ? monthLabel : dateLabel(row.date) }}</span>
+                                </div>
                                 <p class="salary-entry-comment" :class="{'salary-entry-empty': !row.comment}">{{ row.comment || 'Без комментария' }}</p>
                             </div>
                             <div class="salary-entry-summary">
@@ -134,8 +137,12 @@
                                 <div v-if="group.isBonus || group.isPenalty || group.isAlimony" class="salary-entry-actions">
                                     <span v-if="group.isAlimony" class="badge rounded-5 border bg-white fw-normal" :class="approved || row.is_settled ? 'text-secondary border-secondary' : 'text-success border-success'">{{ approved || row.is_settled ? 'Закрыты' : 'Актуальны' }}</span> <!-- новый код chat -->
                                     <span v-if="group.isBonus" class="badge rounded-5 border bg-white fw-normal" :class="approved || row.is_paid ? 'text-secondary border-secondary' : 'text-success border-success'">{{ approved || row.is_paid ? 'Выплачена' : 'Не выплачена' }}</span>
-                                    <span v-if="group.isPenalty" class="badge rounded-5 border bg-white fw-normal" :class="statusClass(approved && row.status === 'active' ? 'closed' : row.status)">{{ statusLabel(approved && row.status === 'active' ? 'closed' : row.status) }}</span>
-                                    <button v-if="group.isPenalty && canForgive(row)" class="btn btn-sm btn-link salary-forgive-button" :disabled="saving || busy" @click="forgive(row)">Простить</button>
+                                    <span v-if="group.isPenalty" class="badge rounded-5 fw-medium" :class="statusClass(approved && row.status === 'active' ? 'closed' : row.status)">{{ statusLabel(approved && row.status === 'active' ? 'closed' : row.status) }}</span>
+                                    <button v-if="group.isPenalty && canChangePenalty(row)" class="btn btn-sm btn-outline-primary salary-forgive-button"
+                                        :disabled="saving || busy" @click="changePenalty(row)">
+                                        <i class="bi me-1" :class="row.status === 'forgiven' ? 'bi-arrow-clockwise' : 'bi-arrow-counterclockwise'" aria-hidden="true"></i>
+                                        {{ row.status === 'forgiven' ? 'Вернуть' : 'Простить' }}
+                                    </button>
                                 </div>
                             </div>
                         </li>
@@ -320,18 +327,27 @@ const groups = computed(() => [
 ]);
 // --------- новый код chat: прощение любого актуального штрафа через существующее API
 const statusLabel = status => ({active:'Актуален', closed:'Закрыт', forgiven:'Прощён'}[status] || status);
-const statusClass = status => ({active:'text-success border-success', closed:'text-secondary border-secondary', forgiven:'text-primary border-primary'}[status] || 'text-secondary border-secondary');
-const canForgive = row => !props.approved && row.status === 'active'; // новый код chat: не только прогул
-const forgive = async(row) => {
-    if (saving.value || props.busy || !canForgive(row) || !window.confirm(`Простить штраф на сумму ${money(row.amount_kopecks)}? Он останется в списке, но больше не будет вычитаться из начисления.`)) return; // новый код chat
+const statusClass = status => ({
+    active: 'bg-success-subtle text-success-emphasis',
+    forgiven: 'bg-primary-subtle text-primary-emphasis',
+}[status] || 'bg-secondary-subtle text-secondary-emphasis');
+const canChangePenalty = row => !props.approved && ['active', 'forgiven'].includes(row.status);
+const changePenalty = async(row) => {
+    if (saving.value || props.busy || !canChangePenalty(row)) return;
+    const restore = row.status === 'forgiven';
+    const amount = money(row.amount_kopecks);
+    const question = restore
+        ? `Вернуть штраф на сумму ${amount}? Он снова будет вычитаться из начисления.`
+        : `Простить штраф на сумму ${amount}? Он останется в списке, но больше не будет вычитаться из начисления.`;
+    if (!window.confirm(question)) return;
     const current = version; saving.value = true;
     try {
-        const res = await api.patch(`/agreements/${props.agreementId}/penalties/${row.ID}/status`, {status:'forgiven'});
+        const res = await api.patch(`/agreements/${props.agreementId}/penalties/${row.ID}/status`, {status: restore ? 'active' : 'forgiven'});
         emit('changed');
         if (current !== version) return;
         penalties.value = penalties.value.map(item => item.ID === row.ID ? res.data : item);
     } catch (err) {
-        if (current === version) error.value = typeof err.response?.data === 'string' ? err.response.data.trim() : 'Не удалось простить штраф.';
+        if (current === version) error.value = typeof err.response?.data === 'string' ? err.response.data.trim() : 'Не удалось изменить статус штрафа.';
     } finally { saving.value = false; } // новый код chat: снимаем блокировку и после обновления расчёта
 };
 // --------- конец нового кода chat
@@ -567,8 +583,30 @@ onBeforeUnmount(() => {
 .salary-entry-amount { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: right; }
 .salary-entry-actions { display: flex; justify-content: flex-end; align-items: center; gap: 8px; flex-wrap: wrap; }
 .salary-entry-actions .badge { font-size: 11px; padding: 4px 8px; }
-.salary-forgive-button { padding: 2px 0; font-size: 12px; text-decoration: none; }
-.salary-forgive-button:hover { text-decoration: underline; }
+.salary-forgive-button { padding: 3px 8px; font-size: 12px; }
+.penalty-panel .salary-entry {
+    display: grid;
+    grid-template-columns: 102px minmax(0, 1fr) 84px minmax(115px, 18%) 102px;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 0;
+}
+.penalty-panel .salary-entry-content,
+.penalty-panel .salary-entry-summary,
+.penalty-panel .salary-entry-actions { display: contents; }
+.penalty-panel .salary-entry-date { font-variant-numeric: tabular-nums; }
+.penalty-panel .salary-entry-comment { margin: 0; }
+.penalty-panel .salary-entry-amount { grid-area: 1 / 4; font-size: 13px; }
+.penalty-panel .badge { grid-area: 1 / 3; justify-self: center; }
+.penalty-panel .salary-forgive-button { grid-area: 1 / 5; justify-self: end; }
+@media (max-width: 720px) {
+    .penalty-panel .salary-entry { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+    .penalty-panel .salary-entry-date { grid-area: 1 / 1; }
+    .penalty-panel .salary-entry-amount { grid-area: 1 / 2; justify-self: end; }
+    .penalty-panel .salary-entry-comment { grid-area: 2 / 1 / auto / -1; }
+    .penalty-panel .badge { grid-area: 3 / 1; justify-self: start; }
+    .penalty-panel .salary-forgive-button { grid-area: 3 / 2; }
+}
 @media (max-width: 575px) {
     .salary-entry { flex-wrap: wrap; gap: 8px; padding-top: 12px; padding-bottom: 12px; }
     .salary-entry-content { flex-basis: 100%; }

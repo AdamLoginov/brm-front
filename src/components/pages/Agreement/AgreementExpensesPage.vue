@@ -310,6 +310,7 @@ const expenseEmployees = computed(() => {
     return [...employees.values()].sort((a, b) => a.label.localeCompare(b.label, 'ru'));
 });
 // --------- конец нового кода chat
+const currentEmployeeId = () => Number(localStorage.getItem('employee-card-id')) || 0;
 const formData = reactive({
     category_id: null, // новый код chat
     expense_date: expenseDateKey(new Date()), // новый код chat: сегодня по местному времени
@@ -317,7 +318,7 @@ const formData = reactive({
     name: "",
     price: "",
     account: "none",
-    employee_card_id: parseInt(localStorage.getItem('employee-card-id')) || 0 // новый код chat: числовой ID
+    employee_card_id: currentEmployeeId()
 });
 
 // --------- новый код chat: список компонента связан с единственным ID расхода
@@ -367,7 +368,7 @@ const expenseDisplayDate = item => item.expense_date ? item.expense_date.split('
 const resetExpenseForm = () => {
     createExpanded.value = false;
     editingExpenseID.value = null;
-    Object.assign(formData, { name: '', price: '', account: 'none', employee_card_id: 0, expense_date: expenseDateKey(new Date()), category_id: null }); // новый код chat
+    Object.assign(formData, { name: '', price: '', account: 'none', employee_card_id: currentEmployeeId(), expense_date: expenseDateKey(new Date()), category_id: null }); // новый код chat
 };
 const editExpense = item => {
     createExpanded.value = true; // новый код chat: раскрываем форму выбранного расхода

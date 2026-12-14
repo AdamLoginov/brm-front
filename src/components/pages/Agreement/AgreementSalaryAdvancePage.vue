@@ -1,12 +1,10 @@
 <!-- --------- новый код chat: авансы договора -->
 <template>
     <!-- новый код chat: навигация и общий контейнер перенесены в AgreementSalaryPage -->
-    <div>
-        <p class="text-secondary">Записывайте уже выплаченные авансы. Они учитываются при определении суммы зарплаты к выплате.</p>
-        <hr>
-        <div v-if="errorMessage" class="alert alert-danger" role="alert">{{ errorMessage }}</div>
-        <!-- новый код chat: форма в модальном окне -->
-        <div class="d-flex justify-content-end gap-2 mb-3"><button type="button" class="btn btn-sm btn-outline-primary" :disabled="busy" @click="resetForm(); errorMessage = ''; entryOpen = true"><i class="bi bi-plus-lg me-1"></i>Добавить аванс</button></div>
+    <section class="border rounded-3 bg-white mb-3">
+        <SalaryListHeader title="Авансы" icon="bi-wallet2" action="Добавить аванс"
+            kind="advances" :rows="advances" :busy="busy" @add="resetForm(); errorMessage = ''; entryOpen = true" />
+        <div v-if="errorMessage && !entryOpen" class="alert alert-danger m-3" role="alert">{{ errorMessage }}</div>
         <SalaryEntryModal v-if="entryOpen" :title="editingID ? 'Изменить аванс' : 'Добавить аванс'" :busy="busy" :error="errorMessage" @close="resetForm">
             <form class="row g-3" @submit.prevent="saveAdvanceHandler">
             <div class="col-sm-6">
@@ -31,9 +29,9 @@
             </div>
         </form>
         </SalaryEntryModal>
-        <p v-if="!busy && !employees.length" class="text-secondary">Для нового аванса сначала закрепите сотрудника за договором.</p>
-        <div v-if="busy" class="text-secondary py-3" role="status">Загружаем данные…</div>
-        <div v-else class="col-12 col-xl-11 list-group">
+        <p v-if="!busy && !employees.length" class="text-secondary m-3">Для нового аванса сначала закрепите сотрудника за договором.</p>
+        <div v-if="busy" class="text-secondary p-3" role="status">Загружаем данные…</div>
+        <div v-else class="list-group list-group-flush border-top rounded-bottom-3">
             <div class="list-group-item bg-light salary-list-header salary-list-row fw-semibold">
                 <!-- новый код chat: отдельная колонка статуса справа от даты -->
                 <div>Дата</div><div>Статус</div><div>Сотрудник</div><div>Сумма</div><div>Комментарий</div><div></div>
@@ -62,11 +60,12 @@
             </div>
             <div v-if="!advances.length && !errorMessage" class="list-group-item text-secondary">Авансов пока нет.</div>
         </div>
-    </div>
+    </section>
 </template>
 <!-- --------- конец нового кода chat -->
 
 <script setup>
+import SalaryListHeader from './SalaryListHeader.vue';
 import MultiSelect from '../../MultiSelect.vue';
 import SalaryEntryModal from './SalaryEntryModal.vue'; // новый код chat
 // --------- новый код chat: создание, редактирование и удаление авансов
