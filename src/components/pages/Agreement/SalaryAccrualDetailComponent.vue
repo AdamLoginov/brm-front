@@ -5,31 +5,70 @@
     <div ref="dialog" class="modal salary-detail" tabindex="-1" aria-labelledby="salary-detail-title" aria-hidden="true">
       <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable salary-dialog"><div class="modal-content">
         <!-- новый код chat: постоянная шапка с сотрудником и состоянием расчёта -->
-            <div class="modal-header salary-header align-items-start">
-                <div><h5 id="salary-detail-title" class="mb-1"><router-link v-if="employeeRights.view_employees" :to="{ name: 'employee-card-detail', params: { id: accrual.employee_card_id } }" class="salary-employee-link">{{ accrual.employee_name }}</router-link><span v-else>{{ accrual.employee_name }}</span></h5><!-- новый код chat: переход из начисления в карточку сотрудника --><div class="salary-header-meta"><span>{{ monthLabel }}</span><span class="salary-state" :class="approved ? 'salary-state-approved' : 'salary-state-draft'">{{ approved ? 'Согласовано' : 'Расчёт' }}</span></div></div>
+            <div class="modal-header salary-header">
+                <div class="salary-avatar" aria-hidden="true"><i class="bi bi-person"></i></div>
+                <div class="flex-grow-1">
+                    <h5 id="salary-detail-title" class="mb-0">
+                        <router-link v-if="employeeRights.view_employees" :to="{ name: 'employee-card-detail', params: { id: accrual.employee_card_id } }" class="salary-employee-link">{{ accrual.employee_name }}</router-link>
+                        <span v-else>{{ accrual.employee_name }}</span>
+                    </h5>
+                    <div class="salary-header-meta">
+                        <span><i class="bi bi-calendar3 me-1" aria-hidden="true"></i> {{ monthLabel }}</span>
+                        <span class="salary-state" :class="approved ? 'salary-state-approved' : 'salary-state-draft'">
+                            <i :class="approved ? 'bi bi-check2-all' : accrual.has_draft ? 'bi bi-check2' : 'bi bi-calculator'" aria-hidden="true"></i>
+                            {{ approved ? 'Согласовано' : accrual.has_draft ? 'Выплата сохранена' : 'Расчёт' }}
+                        </span>
+                    </div>
+                </div>
                 <button class="btn-close" aria-label="Закрыть" @click="close"></button>
             </div>
-        <div class="modal-body p-3 p-md-4">
-            <!-- --------- новый код chat: финансовые данные слева, справочные справа -->
+        <div class="modal-body p-3">
+            <section class="salary-payment-panel mb-3" :class="{ 'payment-approved': approved }">
+              <div class="salary-payment-grid">
+                <div class="salary-payable">
+                    <span class="salary-total-label">Итого</span>
+                    <strong class="d-block salary-payable-amount">{{ money(Math.max(0, previewPayable)) }}</strong>
+                <div v-if="previewPayable < 0" class="text-secondary small mb-2">Расчётный остаток: {{ money(previewPayable) }}</div>
+                </div>
+                <div class="salary-input-group">
+                <label for="salary-detail-payment" class="form-label">Выплата, ₽</label>
+                <MoneyInputComponent id="salary-detail-payment" v-model="editedPayment" class="form-control form-control-sm" :disabled="approved || busy || accrual.has_draft" :class="{'is-invalid': !paymentPreview}" /> <!-- новый код chat: сохранённая выплата заблокирована до сброса -->
+                <div v-if="!paymentPreview" class="text-danger small mt-1">Введите неотрицательную сумму до копеек.</div>
+                </div>
+                <div v-if="approved || employeeRights.approve_payments || differsFromCalculation || accrual.has_draft" class="salary-actions">
+                    <template v-if="!approved">
+                        <button v-if="differsFromCalculation" class="btn btn-success btn-sm" :disabled="busy || saving || !paymentPreview || accrual.has_draft" @click="emit('save-payment',{amount:editedPayment,reset:false})">{{ savedPayment ? 'Сохранено' : 'Сохранить' }}</button>
+                        <button v-if="accrual.has_draft" class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('save-payment',{amount:'',reset:true})">Сбросить к расчётной</button>
+                        <button v-if="employeeRights.approve_payments" class="btn btn-primary btn-sm" :disabled="busy || saving || !paymentPreview || !approvalDate" @click="emit('approve',editedPayment)">Согласовать</button> <!-- новый код chat: синяя кнопка -->
+                        <span v-if="employeeRights.approve_payments" class="text-secondary small">Дата согласования: {{ dateLabel(approvalDate) }}</span>
+                    </template>
+                    <template v-else><span class="text-success">Согласовано {{ dateLabel(approvalDate) }}</span><button v-if="employeeRights.approve_payments" class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('cancel-approval')">Отменить согласование</button></template>
+                </div>
+              </div>
+                <div v-if="accrual.draft_reset" class="text-warning-emphasis small mt-2">Исходные данные изменились, сохранённая выплата сброшена.</div>
+                <div v-if="actionError" class="alert alert-danger mt-2 mb-0" role="alert">{{ actionError }} <button class="btn btn-sm btn-outline-danger" :disabled="busy || saving" @click="emit('changed')">Обновить расчёт</button></div> <!-- новый код chat: восстановление после конфликта версии -->
+            </section>
             <div class="row g-3 mb-3 salary-summary">
                 <!-- новый код chat: работа и ставка слева, расчёт зарплаты справа -->
-                <div class="col-md-6 d-flex flex-column gap-2">
-                    <section class="salary-info-panel salary-reference-panel h-auto flex-grow-1 py-2">
+                <div class="col-md-6 d-flex flex-column gap-3">
+                    <section class="salary-info-panel h-auto flex-grow-1">
                         <h6 class="salary-section-title mb-2"><i class="bi bi-person-badge" aria-hidden="true"></i> Работа</h6>
+                        <dl class="work-metrics">
+                            <div><dt>Отработано часов</dt><dd>{{ String(accrual.total_hours ?? 0).replace('.', ',') }}</dd></div>
+                            <div><dt>Часов в смене</dt><dd>{{ accrual.shift_hours }}</dd></div>
+                            <div><dt>Отработано смен</dt><dd>{{ totalShifts }}</dd></div>
+                        </dl>
                         <div class="d-flex justify-content-between gap-2 mb-1"><span>Устроен официально</span><strong>{{ accrual.officially_employed ? 'Да' : 'Нет' }}</strong></div>
                         <!-- новый код chat: отметка об алиментах из профиля сотрудника -->
                         <div class="d-flex justify-content-between gap-2 mb-1"><span>Алименты</span><strong>{{ accrual.has_alimony ? 'Да' : 'Нет' }}</strong></div>
                         <div class="d-flex justify-content-between gap-2 mb-1"><span>Оф. зарплата в месяц</span><strong>{{ accrual.officially_employed ? money(accrual.monthly_salary_kopecks || 0) : '—' }}</strong></div>
-                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Отработано часов</span><strong>{{ String(accrual.total_hours ?? 0).replace('.', ',') }}</strong></div>
-                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Часов в смене</span><strong>{{ accrual.shift_hours }}</strong></div>
-                        <div class="d-flex justify-content-between gap-2"><span>Отработано смен</span><strong>{{ totalShifts }}</strong></div>
                     </section>
-                    <section class="salary-info-panel h-auto py-2">
+                    <section class="salary-info-panel h-auto">
                         <h6 class="salary-section-title mb-1">
                             <i class="bi bi-cash" aria-hidden="true"></i> Ставка
                             <small class="text-secondary fw-normal" title="Месяц табеля">{{ String(month.month).padStart(2, '0') }}.{{ month.year }}</small>
                         </h6>
-                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
                             <label for="monthly-shift-rate">Ставка за смену</label>
                             <strong v-if="approved || !employeeRights.edit_shift_rates">{{ money(accrual.salary_rate_kopecks) }}</strong>
                             <div v-else class="input-group input-group-sm w-auto">
@@ -44,40 +83,13 @@
                     <h6 class="salary-section-title"><i class="bi bi-calculator" aria-hidden="true"></i> Расчёт зарплаты</h6>
                     <div v-for="item in financialRows" :key="item.label" class="d-flex justify-content-between gap-2 mb-1">
                         <span>{{ item.label }}</span>
-                        <strong :class="{ 'fw-normal': Number(item.value ?? 0) === 0 }">{{ money(item.value) }}</strong>
+                        <strong :class="{ 'fw-normal text-secondary': Number(item.value ?? 0) === 0 }">{{ money(item.value) }}</strong>
                     </div>
-                    <div class="d-flex justify-content-between gap-2 mb-1"><span>Премии</span><strong>{{ money(accrual.bonuses_kopecks || 0) }} <span v-if="paymentPreview?.bonus" class="text-success">+ {{ money(paymentPreview.bonus) }}</span></strong></div>
+                    <div class="d-flex justify-content-between gap-2 mb-1"><span>Премии</span><strong :class="{ 'fw-normal text-secondary': !Number(accrual.bonuses_kopecks) && !paymentPreview?.bonus }">{{ money(accrual.bonuses_kopecks || 0) }} <span v-if="paymentPreview?.bonus" class="text-success">+ {{ money(paymentPreview.bonus) }}</span></strong></div>
                     <div v-if="paymentPreview?.companyDebt" class="d-flex justify-content-between gap-2 text-danger"><span>Новый долг К.</span><strong>+ {{ money(paymentPreview.companyDebt) }}</strong></div>
                     <div v-if="paymentPreview?.employeeDebt" class="d-flex justify-content-between gap-2 text-danger"><span>Новый долг С.</span><strong>+ {{ money(paymentPreview.employeeDebt) }}</strong></div>
                 </section></div>
             </div>
-            <!-- новый код chat: итог и поля ввода в едином блоке выплаты -->
-            <section class="salary-payment-panel mb-4">
-              <div class="salary-payment-grid">
-               <div class="salary-payable">
-                <div class="mb-2"><strong class="d-block">Итого</strong><strong class="d-block salary-payable-amount">{{ money(Math.max(0, previewPayable)) }}</strong></div> <!-- новый код chat: название итоговой суммы, сумма под надписью, 16 px -->
-                <div v-if="previewPayable < 0" class="text-secondary small mb-2">Расчётный остаток: {{ money(previewPayable) }}</div>
-               </div>
-                <!-- новый код chat: алименты задаются в отдельной вкладке -->
-                <div class="salary-input-group">
-                <label for="salary-detail-payment" class="form-label">Выплата, ₽</label>
-                <MoneyInputComponent id="salary-detail-payment" v-model="editedPayment" class="form-control form-control-sm" :disabled="approved || busy || accrual.has_draft" :class="{'is-invalid': !paymentPreview}" /> <!-- новый код chat: сохранённая выплата заблокирована до сброса -->
-                <div v-if="!paymentPreview" class="text-danger small mt-1">Введите неотрицательную сумму до копеек.</div>
-                </div>
-              </div>
-                <div v-if="accrual.draft_reset" class="text-warning-emphasis small mt-2">Исходные данные изменились, сохранённая выплата сброшена.</div>
-                <div v-if="actionError" class="alert alert-danger mt-2 mb-0" role="alert">{{ actionError }} <button class="btn btn-sm btn-outline-danger" :disabled="busy || saving" @click="emit('changed')">Обновить расчёт</button></div> <!-- новый код chat: восстановление после конфликта версии -->
-                <div class="salary-actions d-flex gap-2 flex-wrap align-items-center">
-                    <template v-if="!approved">
-                        <button v-if="differsFromCalculation" class="btn btn-success btn-sm" :disabled="busy || saving || !paymentPreview || accrual.has_draft" @click="emit('save-payment',{amount:editedPayment,reset:false})">{{ savedPayment ? 'Сохранено' : 'Сохранить' }}</button>
-                        <button v-if="accrual.has_draft" class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('save-payment',{amount:'',reset:true})">Сбросить к расчётной</button>
-                        <button v-if="employeeRights.approve_payments" class="btn btn-primary btn-sm" :disabled="busy || saving || !paymentPreview || !approvalDate" @click="emit('approve',editedPayment)">Согласовать</button> <!-- новый код chat: синяя кнопка -->
-                        <span v-if="employeeRights.approve_payments" class="text-secondary small">Дата согласования: {{ dateLabel(approvalDate) }}</span>
-                    </template>
-                    <template v-else><span class="text-success">Согласовано {{ dateLabel(approvalDate) }}</span><button v-if="employeeRights.approve_payments" class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('cancel-approval')">Отменить согласование</button></template>
-                </div>
-            </section>
-            <!-- --------- конец нового кода chat -->
             <div v-if="loading" class="text-secondary" role="status">Загружаем табель и удержания…</div>
             <div v-else-if="error" class="alert alert-danger" role="alert">{{ error }} <button class="btn btn-sm btn-outline-danger" @click="load">Повторить</button></div>
             <template v-else>
@@ -434,36 +446,66 @@ onBeforeUnmount(() => {
     .employee-arrow.next { left: calc(50% + 496px); }
 }
 .salary-detail .modal-content { border: 1px solid var(--bs-border-color); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 60px #14213926; color: #111827; }
-.salary-header { padding: 20px 24px; background: #fff; gap: 16px; }
-.salary-header h5 { font-size: 19px; font-weight: 600; line-height: 1.4; }
-.salary-header-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-top: 7px; font-size: 13px; }
+.salary-header { padding: 14px 18px; background: #fff; gap: 12px; }
+.salary-avatar {
+    display: grid;
+    place-items: center;
+    flex: 0 0 42px;
+    height: 42px;
+    border-radius: 12px;
+    font-size: 22px;
+    background: var(--bs-primary-bg-subtle);
+    color: var(--bs-primary);
+}
+.salary-header h5 { font-size: 18px; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+.salary-header-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 4px; font-size: 12px; color: var(--bs-secondary); }
 .salary-state { border-radius: 50rem; padding: 3px 10px; font-size: 11px; font-weight: 500; border: 1px solid; }
 .salary-state-approved { color: #146c43; background: #edf8f1; border-color: #b9dfc9; }
 .salary-state-draft { color: #084298; background: #eff5ff; border-color: #cfe2ff; }
 .salary-detail .modal-body { background: #f7f8fa; }
-.salary-info-panel, .salary-calendar-panel, .salary-record-panel { padding: 18px; border: 1px solid #dee3e9; border-radius: 12px; background: #fff; }
+.salary-info-panel, .salary-calendar-panel, .salary-record-panel { padding: 14px 16px; border: 1px solid #dee3e9; border-radius: 10px; background: #fff; }
 .salary-info-panel { height: 100%; }
 .salary-section-title { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; margin-bottom: 14px; }
 .salary-section-title i { color: #0d6efd; font-size: 16px; }
 .salary-info-panel > .d-flex { padding: 6px 0; margin-bottom: 0 !important; border-bottom: 1px solid #f0f2f5; font-size: 13px; }
 .salary-info-panel > .d-flex:last-child { border-bottom: 0; }
 .salary-info-panel strong { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-.salary-reference-panel { background: #fcfdff; }
-.salary-payment-panel { border: 1px solid #ccdcef; border-radius: 12px; background: #fff; padding: 18px; }
+.work-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    margin: 12px 0 6px;
+    padding: 10px 0;
+    background: var(--bs-tertiary-bg);
+    border-radius: 8px;
+}
+.work-metrics > div { display: flex; flex-direction: column; justify-content: space-between; padding: 0 10px; }
+.work-metrics > div + div { border-left: 1px solid var(--bs-border-color); }
+.work-metrics dt { font-size: 12px; color: var(--bs-secondary); font-weight: 400; }
+.work-metrics dd { font-size: 17px; font-weight: 600; margin: 3px 0 0; }
+.salary-payment-panel { border: 1px solid #cddffc; border-radius: 10px; background: #f1f6ff; padding: 14px 16px; }
+.payment-approved { background: #eef9f2; border-color: #c3e6d0; }
+.payment-approved .salary-payable-amount { color: #146c43; }
 #salary-detail-payment:disabled { cursor: default; caret-color: transparent; } /* новый код chat: заблокированная выплата без курсора ввода */
-.salary-payment-grid { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 18px 24px; }
-.salary-payable { flex: 1 1 210px; }
-.salary-payable > .mb-2 > strong:first-child { font-size: 12px; font-weight: 500; color: #41536c; margin-bottom: 6px; }
+.salary-payment-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(170px, .85fr) auto; align-items: center; gap: 12px 20px; }
+.salary-payable { overflow-wrap: anywhere; }
+.salary-total-label { font-size: 12px; color: #41536c; }
 .salary-payable-amount { font-size: 26px; font-weight: 600; line-height: 1.25; color: #084298; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.salary-input-group { flex: 1 1 180px; min-width: 0; }
+.salary-input-group { min-width: 0; }
 .salary-input-group .form-label { font-size: 12px; font-weight: 600; margin-bottom: 7px; }
 .salary-input-group :deep(input) { font-size: 15px; min-height: 38px; border-radius: 7px; font-variant-numeric: tabular-nums; }
-.salary-actions { margin-top: 16px; padding-top: 14px; border-top: 1px solid #e6ebf2; }
+.salary-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; max-width: 310px; }
+.salary-actions:empty { display: none; }
+.salary-actions span { flex-basis: 100%; text-align: right; font-size: 12px; }
+@media (max-width: 900px) {
+    .salary-payment-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .salary-actions { grid-column: 1 / -1; max-width: none; justify-content: flex-start; }
+    .salary-actions span { flex-basis: auto; text-align: left; }
+}
 .salary-actions .btn, .salary-footer .btn { font-size: 13px; border-radius: 7px; padding: 6px 12px; }
 .salary-calendar-panel { margin-bottom: 16px; }
 .salary-calendar { gap: 6px; }
 .calendar-heading { font-weight: 600; color: #344054; }
-.calendar-day { min-height: 59px; border-color: #e2e6ec; border-radius: 8px; }
+.calendar-day { min-height: 48px; border-color: #e2e6ec; border-radius: 8px; }
 .calendar-number { line-height: 1.2; }
 .calendar-day strong { font-size: 14px; margin-top: 4px; color: #111; }
 .salary-record-panel { margin-top: 14px; }
@@ -478,8 +520,10 @@ onBeforeUnmount(() => {
     .salary-header { padding: 16px; }
     .salary-header h5 { font-size: 16px; }
     .salary-info-panel, .salary-payment-panel, .salary-calendar-panel, .salary-record-panel { padding: 12px; }
-    .salary-payable { flex-basis: 100%; }
-    .salary-input-group { flex-basis: 100%; }
+    .salary-payment-grid { grid-template-columns: 1fr; }
+    .salary-avatar { display: none; }
+    .work-metrics > div { padding: 0 5px; }
+    .work-metrics dt { font-size: 11px; }
     .salary-calendar { gap: 3px; }
     .calendar-day { min-height: 52px; padding: 4px 2px; }
     .calendar-day strong { font-size: 12px; }

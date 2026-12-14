@@ -3,32 +3,50 @@
     <!-- новый код chat: навигация и общий контейнер перенесены в AgreementSalaryPage -->
     <div>
 
-        <div class="card mb-3">
-            <div class="card-body">
-                <div class="row g-3 align-items-end">
-                    <div class="col-md-5 col-lg-4">
-                        <label for="salary-timesheet" class="form-label">Месячный табель</label>
-                        <!-- новый код chat: компактный размер текста выбора табеля -->
-                        <select id="salary-timesheet" v-model="selectedMonthID" class="form-select form-select-sm" :disabled="busy || !months.length" @change="getAccrualsHandler">
-                            <option :value="null" disabled>Выберите табель</option>
-                            <option v-for="month in months" :key="month.ID" :value="month.ID">
-                                {{ monthLabel(month) }} · №{{ month.ID }}
-                            </option>
-                        </select>
-                    </div>
-                    <!-- новый код chat: история рядом с выбором месяца начислений -->
-                    <div class="col-auto">
-                        <button type="button" class="btn btn-outline-primary btn-sm" :disabled="busy || !selectedMonthID" @click="showApprovalHistory = true">История согласований</button>
-                    </div>
+        <section class="salary-panel border rounded-3 bg-white mb-3" aria-label="Начисления за месяц">
+            <div class="salary-toolbar">
+                <div class="salary-period">
+                    <label for="salary-timesheet" class="form-label"><i class="bi bi-calendar3 text-primary me-2" aria-hidden="true"></i>Месячный табель</label>
+                    <select id="salary-timesheet" v-model="selectedMonthID" class="form-select form-select-sm" :disabled="busy || !months.length" @change="getAccrualsHandler">
+                        <option :value="null" disabled>Выберите табель</option>
+                        <option v-for="month in months" :key="month.ID" :value="month.ID">
+                            {{ monthLabel(month) }} · №{{ month.ID }}
+                        </option>
+                    </select>
                 </div>
-                <p class="text-secondary small mt-3 mb-0">Часы по табелю ÷ часы в смене выбранного табеля × ставка за смену из карточки сотрудника. Пустая или некорректная ставка считается нулём.</p>
-                <p class="text-secondary small mb-0">Начисления автоматически пересчитываются при открытии страницы и выборе табеля по актуальным часам и ставкам.</p>
-                <!-- --------- новый код chat: пояснение предварительного вычета -->
-                <p class="text-secondary small mb-0">Вычитаются все актуальные авансы сотрудника по договору независимо от даты и штрафы за месяц и год выбранного табеля. Остаток может быть отрицательным. Это предварительный расчёт: остатки разных табелей складывать нельзя, поскольку авансы в них повторяются.</p>
-                <p class="text-secondary small mb-0">К выплате прибавляются невозмещённые личные расходы по договору за все месяцы. Они могут повторяться в разных табелях до отметки о возмещении.</p> <!-- новый код chat -->
-                <!-- --------- конец нового кода chat -->
+                <button type="button" class="btn btn-sm btn-outline-primary" :disabled="busy || !selectedMonthID" @click="showApprovalHistory = true">
+                    <i class="bi bi-clock-history me-1" aria-hidden="true"></i> История согласований
+                </button>
+                <div v-if="accruals.length" class="salary-commands">
+                    <div v-if="employeeRights.approve_payments"><label for="salary-approval-date" class="form-label">Дата согласования</label><input id="salary-approval-date" v-model="approvalDate" type="date" class="form-control form-control-sm" :disabled="busy"></div>
+                    <button v-if="employeeRights.approve_payments && !selectionMode" class="btn btn-primary btn-sm" :disabled="busy" @click="startApprovalSelection">Изменить согласования</button>
+                    <!-- новый код chat: общий сброс сохранений несогласованных сотрудников -->
+                    <button v-if="!selectionMode" class="btn btn-outline-secondary btn-sm" :disabled="busy || !hasResettableDrafts" @click="resetAllPaymentDrafts">Сбросить сохранения</button>
+                    <template v-else>
+                        <!-- новый код chat: одна кнопка переключает выделение всех сотрудников -->
+                        <button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="toggleAllApprovals">Выбрать</button>
+                        <button class="btn btn-primary btn-sm" :disabled="busy || !selectionChanged || !approvalDate" @click="applySelectedApprovals">Применить</button>
+                        <button class="btn btn-secondary btn-sm" :disabled="busy" @click="selectionMode = false">Отмена</button>
+                    </template>
+                </div>
             </div>
-        </div>
+            <dl v-if="accruals.length" class="salary-summary">
+                <div>
+                    <dt>Согласовано</dt>
+                    <dd>{{ approvedCount }} <span class="text-secondary fw-normal">из {{ accruals.length }}</span></dd>
+                    <div class="salary-progress" aria-hidden="true"><div :style="{width: approvedCount / accruals.length * 100 + '%'}"></div></div>
+                </div>
+                <div><dt>Начислено</dt><dd>{{ formatMoney(totalKopecks) }}</dd></div>
+                <div><dt>Итого</dt><dd :class="{'text-danger': totalPayableKopecks < 0}">{{ formatMoney(totalPayableKopecks) }}</dd></div>
+                <div><dt>Выплата</dt><dd :class="paymentTotal.valid ? 'text-primary' : 'text-danger'">{{ paymentTotal.valid ? formatMoney(paymentTotal.amount) : 'Проверьте суммы' }}</dd></div>
+            </dl>
+            <details class="salary-help border-top">
+                <summary><i class="bi bi-info-circle me-1" aria-hidden="true"></i> Как рассчитываются начисления</summary>
+                <p>Часы по табелю ÷ часы в смене × ставка за смену для выбранного месяца. Пустая или некорректная ставка считается нулевой.</p>
+                <p>При открытии страницы и смене табеля расчёт обновляется. Учитываются штрафы за выбранный месяц, все актуальные авансы и невозмещённые личные расходы по договору.</p>
+                <p>Авансы и расходы могут повторяться в разных табелях. Остатки по табелям складывать нельзя.</p>
+            </details>
+        </section>
 
         <div v-if="errorMessage" class="alert alert-danger" role="alert">{{ errorMessage }}</div>
         <!-- новый код chat: одно временное уведомление поверх страницы справа снизу -->
@@ -46,23 +64,11 @@
         <div v-else-if="!months.length && !errorMessage" class="alert alert-info">У договора пока нет табелей. Сначала создайте месячный табель.</div>
         <div v-else-if="selectedMonthID && !accruals.length && !errorMessage" class="alert alert-info">В выбранном табеле нет сотрудников для начисления зарплаты.</div>
 
-        <!-- --------- новый код chat: управление согласованиями справа над таблицей -->
-        <div v-if="accruals.length" class="d-flex gap-2 align-items-end justify-content-end flex-wrap mb-3">
-            <div v-if="employeeRights.approve_payments"><label for="salary-approval-date" class="form-label">Дата согласования</label><input id="salary-approval-date" v-model="approvalDate" type="date" class="form-control form-control-sm" :disabled="busy"></div>
-            <button v-if="employeeRights.approve_payments && !selectionMode" class="btn btn-primary btn-sm" :disabled="busy" @click="startApprovalSelection">Изменить согласования</button>
-            <!-- новый код chat: общий сброс сохранений несогласованных сотрудников -->
-            <button v-if="!selectionMode" class="btn btn-outline-secondary btn-sm" :disabled="busy || !hasResettableDrafts" @click="resetAllPaymentDrafts">Сбросить сохранения</button>
-            <template v-else>
-                <!-- новый код chat: одна кнопка переключает выделение всех сотрудников -->
-                <button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="toggleAllApprovals">Выбрать</button>
-                <button class="btn btn-primary btn-sm" :disabled="busy || !selectionChanged || !approvalDate" @click="applySelectedApprovals">Применить</button>
-                <button class="btn btn-secondary btn-sm" :disabled="busy" @click="selectionMode = false">Отмена</button>
-            </template>
-        </div>
 
         <div v-if="!loading && !calculating && accruals.length" class="table-responsive salary-table-wrap" :aria-busy="actionPending"> <!-- новый код chat: обновляем существующую таблицу без повторного создания -->
             <!-- новый код chat: уменьшенные отступы ячеек и высота строк -->
-            <table ref="salaryTable" class="table table-sm table-bordered table-hover align-middle salary-table">
+            <table ref="salaryTable" class="table table-sm table-bordered table-hover align-middle salary-table"
+                @mouseover="highlightColumn" @mouseleave="clearColumn">
                 <!-- новый код chat: шапка следует за прокруткой до конца таблицы -->
                 <thead ref="salaryHeader" class="table-light salary-sticky-header" :style="{transform: `translateY(${salaryHeaderOffset}px)`}">
                     <tr>
@@ -206,6 +212,7 @@ const months = ref([]);
 const selectedMonthID = ref(null);
 const calculationMonth = ref(null); // новый код chat: календарный месяц снимка
 const accruals = ref([]);
+const approvedCount = computed(() => accruals.value.filter(row => row.approved).length);
 const selectedAccrual = ref(null); // новый код chat: сотрудник открытого окна
 const showApprovalHistory = ref(false); // новый код chat
 const selectedMonth = computed(() => months.value.find(month => Number(month.ID) === Number(selectedMonthID.value))); // новый код chat: месяц календаря
@@ -520,6 +527,21 @@ const applySelectedApprovals = () => submitApprovals(accruals.value.map(row => s
 watch(() => route.params.id, getMonthsHandler, {immediate: true});
 // --------- новый код chat: закрепление заголовков с сохранением горизонтальной прокрутки
 const salaryTable = ref(null), salaryHeader = ref(null), salaryHeaderOffset = ref(0);
+// Индекс ячейки учитывает дополнительную колонку выбора согласований.
+let highlightedHeader = null;
+function clearColumn() {
+    highlightedHeader?.classList.remove('column-hover');
+    highlightedHeader = null;
+}
+function highlightColumn(event) {
+    const cell = event.target.closest('tbody td');
+    const header = cell ? salaryHeader.value.rows[0].cells[cell.cellIndex] : null;
+    if (header === highlightedHeader) return;
+    clearColumn();
+    highlightedHeader = header;
+    header?.classList.add('column-hover');
+}
+watch(selectionMode, clearColumn);
 let salaryHeaderFrame = 0, salaryHeaderObserver;
 const updateSalaryHeader = () => {
     salaryHeaderFrame = 0;
@@ -577,11 +599,63 @@ onBeforeUnmount(() => {
 .salary-accrual-row:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: -2px; }
 /* --------- конец нового кода chat */
 /* --------- новый код chat: компактная таблица с округлённой рамкой */
-.salary-table-wrap { border: 1px solid var(--bs-border-color); border-radius: 6px; overflow: auto; }
-.salary-table { font-size: 13px; margin-bottom: 0; } /* новый код chat: шрифт таблицы 13 px */
+.salary-panel { font-size: 13px; }
+.salary-toolbar, .salary-commands {
+    display: flex;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.salary-toolbar { padding: 12px 16px; }
+.salary-period { flex: 0 1 235px; }
+.salary-commands { margin-left: auto; }
+.salary-toolbar .form-label { margin-bottom: 4px; font-weight: 500; }
+.salary-toolbar :is(.btn, .form-control, .form-select) { font-size: 13px; min-height: 32px; }
+.salary-summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0;
+    padding: 12px 0;
+    background: var(--bs-tertiary-bg);
+    border-top: 1px solid var(--bs-border-color);
+    font-variant-numeric: tabular-nums;
+}
+.salary-summary > div { padding: 0 16px; }
+.salary-summary > div + div { border-left: 1px solid var(--bs-border-color); }
+.salary-summary dt { color: var(--bs-secondary); font-weight: 400; }
+.salary-summary dd { margin: 2px 0 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.salary-summary dd span { font-size: 14px; }
+.salary-progress { max-width: 160px; height: 4px; background: #dfe5ec; border-radius: 4px; }
+.salary-progress > div { height: 100%; background: var(--bs-success); border-radius: inherit; }
+.salary-help { padding: 8px 16px; color: var(--bs-secondary); }
+.salary-help summary { width: fit-content; color: var(--bs-primary); list-style: none; }
+.salary-help summary::after { content: '⌄'; margin-left: 6px; }
+.salary-help[open] summary::after { content: '⌃'; }
+.salary-help p { margin: 6px 0 0; }
+@media (max-width: 1100px) {
+    .salary-commands { margin-left: 0; }
+}
+@media (max-width: 840px) {
+    .salary-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 12px; }
+    .salary-summary > div:nth-child(3) { border-left: 0; }
+    .salary-summary dd { font-size: 16px; }
+}
+@media (max-width: 575px) {
+    .salary-period, .salary-commands, .salary-commands > div { flex-basis: 100%; }
+    .salary-toolbar .btn { flex: 1 1 auto; }
+    .salary-summary > div { padding: 0 10px; }
+}
+.salary-table-wrap { border: 1px solid var(--bs-border-color); border-radius: 8px; overflow: auto; }
+.salary-table { font-size: 13px; margin-bottom: 0; font-variant-numeric: tabular-nums; --bs-table-border-color: #e5eaf0; }
+.salary-table .salary-sticky-header th { padding-block: 9px; font-weight: 600; color: #43526a; vertical-align: middle; }
+.salary-table tbody td { height: 33px; white-space: nowrap; }
+.salary-table tbody .salary-number { color: var(--bs-secondary); }
+.salary-table .salary-payment-heading { text-align: center; }
+.salary-table tfoot > tr > * { padding-block: 10px; background: #f1f5fa; border-bottom: 0; }
 /* новый код chat: непрозрачная шапка поверх строк без дополнительной толстой рамки */
 .salary-sticky-header { position: relative; z-index: 5; background: #f8f9fa; }
 .salary-sticky-header th { background: #f8f9fa; }
+.salary-sticky-header th.column-hover { background-color: #e2e6ea; }
 .salary-table th { white-space: normal; min-width: 65px; }
 /* --------- новый код chat: узкий номер и отметка черновика в углу выплаты */
 .salary-table .salary-number { width: 32px; min-width: 32px; text-align: center; white-space: nowrap; }
