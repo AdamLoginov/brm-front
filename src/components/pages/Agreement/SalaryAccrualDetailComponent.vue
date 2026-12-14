@@ -25,10 +25,13 @@
                         <div class="d-flex justify-content-between gap-2"><span>Отработано смен</span><strong>{{ totalShifts }}</strong></div>
                     </section>
                     <section class="salary-info-panel h-auto py-2">
-                        <h6 class="salary-section-title mb-1"><i class="bi bi-cash" aria-hidden="true"></i> Ставка</h6>
+                        <h6 class="salary-section-title mb-1">
+                            <i class="bi bi-cash" aria-hidden="true"></i> Ставка
+                            <small class="text-secondary fw-normal" title="Месяц табеля">{{ String(month.month).padStart(2, '0') }}.{{ month.year }}</small>
+                        </h6>
                         <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
                             <label for="monthly-shift-rate">Ставка за смену</label>
-                            <strong v-if="approved">{{ money(accrual.salary_rate_kopecks) }}</strong>
+                            <strong v-if="approved || !employeeRights.edit_shift_rates">{{ money(accrual.salary_rate_kopecks) }}</strong>
                             <div v-else class="input-group input-group-sm w-auto">
                                 <MoneyInputComponent id="monthly-shift-rate" v-model="shiftRate" class="form-control" style="max-width: 9em" :disabled="busy || savingRate" />
                                 <button type="button" class="btn btn-outline-primary" :disabled="busy || savingRate || !shiftRate || Number(String(shiftRate).replace(',', '.')) === accrual.salary_rate_kopecks / 100" @click="saveRate">Сохранить</button>
@@ -68,10 +71,10 @@
                     <template v-if="!approved">
                         <button v-if="differsFromCalculation" class="btn btn-success btn-sm" :disabled="busy || saving || !paymentPreview || accrual.has_draft" @click="emit('save-payment',{amount:editedPayment,reset:false})">{{ savedPayment ? 'Сохранено' : 'Сохранить' }}</button>
                         <button v-if="accrual.has_draft" class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('save-payment',{amount:'',reset:true})">Сбросить к расчётной</button>
-                        <button class="btn btn-primary btn-sm" :disabled="busy || saving || !paymentPreview || !approvalDate" @click="emit('approve',editedPayment)">Согласовать</button> <!-- новый код chat: синяя кнопка -->
-                        <span class="text-secondary small">Дата согласования: {{ dateLabel(approvalDate) }}</span>
+                        <button v-if="employeeRights.approve_payments" class="btn btn-primary btn-sm" :disabled="busy || saving || !paymentPreview || !approvalDate" @click="emit('approve',editedPayment)">Согласовать</button> <!-- новый код chat: синяя кнопка -->
+                        <span v-if="employeeRights.approve_payments" class="text-secondary small">Дата согласования: {{ dateLabel(approvalDate) }}</span>
                     </template>
-                    <template v-else><span class="text-success">Согласовано {{ dateLabel(approvalDate) }}</span><button class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('cancel-approval')">Отменить согласование</button></template>
+                    <template v-else><span class="text-success">Согласовано {{ dateLabel(approvalDate) }}</span><button v-if="employeeRights.approve_payments" class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('cancel-approval')">Отменить согласование</button></template>
                 </div>
             </section>
             <!-- --------- конец нового кода chat -->
@@ -115,10 +118,15 @@
         <!-- новый код chat: кнопка закрытия доступна при прокрутке -->
         <div class="modal-footer salary-footer">
           <nav v-if="rows.length > 1" class="me-auto d-flex gap-2" aria-label="Переключение сотрудников">
-            <button v-for="step in [-1, 1]" :key="step" type="button" class="btn btn-light employee-arrow"
+            <button v-for="step in [-1, 1]" :key="step" type="button" class="employee-arrow"
                 :class="step < 0 ? 'previous' : 'next'" :disabled="busy || saving || savingRate || rowIndex < 0 || !rows[rowIndex + step]"
                 :aria-label="step < 0 ? 'Предыдущий сотрудник' : 'Следующий сотрудник'" :title="rows[rowIndex + step]?.employee_name"
-                @click="emit('select', rows[rowIndex + step])"><i :class="step < 0 ? 'bi bi-chevron-left' : 'bi bi-chevron-right'" aria-hidden="true"></i></button>
+                @click="emit('select', rows[rowIndex + step])">
+                <svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path :d="step < 0 ? 'M15 5 8 12l7 7' : 'M9 5l7 7-7 7'" />
+                </svg>
+            </button>
           </nav>
           <button class="btn btn-sm btn-outline-secondary" @click="close">Закрыть</button>
         </div>
@@ -364,11 +372,66 @@ onBeforeUnmount(() => {
 
 /* --------- новый код chat: современная компоновка в стилистике карточек сайта */
 .salary-dialog { max-width: 960px; }
-.employee-arrow { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; }
-@media (min-width: 1080px) {
-    .employee-arrow { position:fixed; top:50%; transform:translateY(-50%); }
-    .employee-arrow.previous { left:clamp(12px,3vw,60px); }
-    .employee-arrow.next { right:clamp(12px,3vw,60px); }
+.salary-footer .employee-arrow {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid #dee3e9;
+    border-radius: 50%;
+    background: #fff;
+    color: #0d6efd;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: background-color .18s, border-color .18s, color .18s, box-shadow .18s, scale .16s ease-out;
+}
+.employee-arrow svg { pointer-events: none; transition: transform .18s ease-out; }
+.employee-arrow.previous { --arrow-shift: -3px; }
+.employee-arrow.next { --arrow-shift: 3px; }
+@media (hover: hover) and (pointer: fine) {
+    .salary-footer .employee-arrow:enabled:hover {
+        background: #0d6efd;
+        border-color: #0d6efd;
+        color: #fff;
+        box-shadow: 0 6px 18px #06377845;
+        scale: 1.06;
+    }
+    .employee-arrow:enabled:hover svg { transform: translateX(var(--arrow-shift)); }
+}
+.salary-footer .employee-arrow:enabled:active {
+    scale: .94;
+    background: #0a58ca;
+    border-color: #0a58ca;
+    color: #fff;
+    transition-duration: .08s;
+}
+.employee-arrow:enabled:active svg { transform: translateX(0); }
+.employee-arrow:focus-visible { outline: 3px solid #86b7fe; outline-offset: 3px; }
+.salary-footer .employee-arrow:disabled {
+    background: #e9ecef;
+    color: #8995a5;
+    box-shadow: none;
+    cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+    .salary-footer .employee-arrow, .employee-arrow svg { transition: none; }
+    .salary-footer .employee-arrow:enabled:is(:hover, :active) { scale: 1; }
+    .employee-arrow:enabled:hover svg { transform: none; }
+}
+@media (min-width: 1140px) {
+    .salary-footer .employee-arrow {
+        position: fixed;
+        top: calc(50% - 30px);
+        width: 60px;
+        height: 60px;
+        font-size: 28px;
+        box-shadow: 0 4px 16px #14213940;
+    }
+    .employee-arrow.previous { right: calc(50% + 496px); }
+    .employee-arrow.next { left: calc(50% + 496px); }
 }
 .salary-detail .modal-content { border: 1px solid var(--bs-border-color); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 60px #14213926; color: #111827; }
 .salary-header { padding: 20px 24px; background: #fff; gap: 16px; }

@@ -52,35 +52,45 @@
           </div>
         </div>
       </section>
-      <label class="access-policy border rounded-3 mb-3">
-        <span>
-          <strong class="d-block">Запрещать доступ к новым договорам</strong>
-          <small class="text-secondary">Применяется к договорам, созданным после изменения настройки.</small>
-        </span>
-        <span class="form-check form-switch m-0">
-          <input v-model="data.deny_new" class="form-check-input" type="checkbox" role="switch" :disabled="locked">
-        </span>
-      </label>
-
+      <section class="border rounded-3 mb-3">
+        <h2 class="access-heading"><i class="bi bi-calculator text-primary" aria-hidden="true"></i>Начисления</h2>
+        <div class="p-3">
+          <label class="form-check form-switch">
+            <input v-model="rights.edit_shift_rates" class="form-check-input" role="switch" type="checkbox" :disabled="locked">
+            Назначать и изменять ставку за смену
+          </label>
+          <label class="form-check form-switch mb-0">
+            <input v-model="rights.approve_payments" class="form-check-input" role="switch" type="checkbox" :disabled="locked">
+            Согласовывать выплаты
+            <small class="d-block text-secondary">Согласование и отмена согласования по одному или нескольким сотрудникам</small>
+          </label>
+        </div>
+      </section>
       <section class="border rounded-3 overflow-hidden">
         <h2 class="access-heading">
           <i class="bi bi-folder2-open text-primary" aria-hidden="true"></i>Доступ к договорам
         </h2>
+        <label class="access-policy form-check form-switch mb-0">
+          <input v-model="data.deny_new" class="form-check-input" type="checkbox" role="switch" :disabled="locked">
+          Запрещать доступ к новым договорам
+        </label>
         <p v-if="!rows.length" class="text-secondary m-3">Договоров пока нет.</p>
         <article v-for="row in rows" :key="row.agreement_id" class="border-top">
           <div class="agreement-row">
-            <label class="agreement-name">
-              <input v-model="row.enabled" class="form-check-input m-0 flex-shrink-0" type="checkbox"
+            <label class="agreement-name form-switch">
+              <input v-model="row.enabled" class="form-check-input m-0 flex-shrink-0" type="checkbox" role="switch"
                 :disabled="locked" @change="toggleAgreement(row)">
-              <span>
-                <strong class="d-block">{{ row.name }}</strong>
-                <small class="text-secondary">{{ row.number }}</small>
+              <span class="agreement-caption">
+                <span class="fw-semibold">{{ row.name }}</span>
+                <span v-if="row.number" class="text-secondary">{{ row.number }}</span>
               </span>
             </label>
-            <button type="button" class="btn btn-sm btn-light border text-nowrap"
+            <button type="button" class="btn btn-sm agreement-toggle"
+              :aria-label="'Разделы договора ' + row.name + ', доступно ' + (row.enabled ? row.sections.length : 0) + ' из ' + data.sections.length"
               :aria-expanded="row.expanded" :aria-controls="'sections-' + row.agreement_id"
               @click="row.expanded = !row.expanded">
-              Разделы <span class="text-secondary">{{ row.enabled ? row.sections.length : 0 }}/{{ data.sections.length }}</span>
+              <span class="d-none d-sm-inline">Разделы</span>
+              <span>{{ row.enabled ? row.sections.length : 0 }}/{{ data.sections.length }}</span>
               <i :class="['bi', row.expanded ? 'bi-chevron-up' : 'bi-chevron-down']" aria-hidden="true"></i>
             </button>
           </div>
@@ -165,19 +175,42 @@ watch(()=>route.params.id,load,{immediate:true});
   background: var(--bs-primary-bg-subtle);
   font-size: 20px;
 }
-.access-policy, .agreement-row, .agreement-name, .access-heading, .section-option {
+.agreement-row, .agreement-name, .access-heading, .section-option, .agreement-toggle {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.access-policy, .agreement-row {
+.access-policy {
+  padding: 10px 16px 10px calc(16px + 2.5em);
+}
+.agreement-row {
   justify-content: space-between;
-  padding: 12px 16px;
+  padding: 7px 12px 7px 16px;
+  font-size: 13px;
 }
 .agreement-name {
+  padding: 0;
+  font-size: 14px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
+.agreement-caption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-size: 13px;
+}
+.agreement-toggle {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: var(--bs-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.agreement-toggle:hover, .agreement-toggle[aria-expanded="true"] {
+  background: var(--bs-primary-bg-subtle);
+  color: var(--bs-primary);
+}
+.agreement-toggle:focus-visible { outline: 2px solid var(--bs-primary); }
 .access-heading {
   margin: 0;
   padding: 12px 16px;
@@ -186,25 +219,29 @@ watch(()=>route.params.id,load,{immediate:true});
   font-weight: 600;
 }
 .section-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
-  gap: 10px; align-items: start;
-  padding: 8px 16px 12px;
-  background: var(--bs-tertiary-bg);
-}
-.section-option {
-  padding: 6px 0;
+  margin: 0 16px 10px 30px;
+  padding-left: 16px;
+  border-left: 1px solid var(--bs-border-color);
+  font-size: 13px;
 }
 .access-group {
-  min-width: 0;
-  padding: 10px 12px;
-  background: var(--bs-body-bg);
-  border: 1px solid var(--bs-border-color);
-  border-radius: 8px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 4px 12px;
+  padding: 6px 0;
 }
+.access-group + .access-group { border-top: 1px solid var(--bs-border-color); }
 .access-group legend {
-  margin-bottom: 4px;
-  font-size: 14px;
+  float: none;
+  padding-top: 6px;
+  margin: 0;
+  font-size: inherit;
   font-weight: 600;
+}
+.section-option { gap: 7px; min-height: 26px; }
+.section-option:has(:disabled) { color: var(--bs-secondary); }
+@media (max-width: 575px) {
+  .section-grid { margin-left: 16px; padding-left: 12px; }
+  .section-option { min-height: 34px; }
 }
 </style>

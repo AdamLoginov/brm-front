@@ -23,13 +23,13 @@
                                     </button>
                                 </div>
                                 <div class="history-group-actions"><span class="history-amount-label">{{ group.employees.length === 1 ? 'Выплата' : 'Общая сумма' }}</span><strong>{{ money(group.total_kopecks) }}</strong></div>
-                                <button type="button" class="btn btn-sm btn-outline-danger history-cancel" :disabled="saving || loading" @click="cancel(group.employees)">{{ group.employees.length === 1 ? 'Отменить' : 'Отменить группу' }}</button>
+                                <button v-if="employeeRights.approve_payments" type="button" class="btn btn-sm btn-outline-danger history-cancel" :disabled="saving || loading" @click="cancel(group.employees)">{{ group.employees.length === 1 ? 'Отменить' : 'Отменить группу' }}</button>
                             </div>
                             <ul v-if="group.employees.length > 1 && expanded[group.key]" class="history-employees">
                                 <li v-for="employee in group.employees" :key="employee.employee_card_id">
                                     <span class="history-employee-name">{{ employee.employee_name }}</span>
                                     <strong>{{ money(employee.payment_kopecks) }}</strong>
-                                    <button type="button" class="btn btn-sm btn-outline-danger" :disabled="saving || loading" @click="cancel([employee])">Отменить</button>
+                                    <button v-if="employeeRights.approve_payments" type="button" class="btn btn-sm btn-outline-danger" :disabled="saving || loading" @click="cancel([employee])">Отменить</button>
                                 </li>
                             </ul>
                         </section>
@@ -46,6 +46,7 @@
 import { onMounted, onBeforeUnmount, ref } from 'vue';
 import { Modal } from 'bootstrap/dist/js/bootstrap.bundle.min.js';
 import api from '../../../api';
+import { employeeRights } from '../../../utils/agreementAccess';
 const props = defineProps({agreementId:{type:[String,Number],required:true},monthId:{type:[String,Number],required:true},monthLabel:String});
 const emit = defineEmits(['close','updated']);
 const dialog = ref(null), groups = ref([]), expanded = ref({}), loading = ref(false), saving = ref(false), error = ref('');
