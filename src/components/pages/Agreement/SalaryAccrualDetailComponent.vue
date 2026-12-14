@@ -40,9 +40,8 @@
                         <button v-if="differsFromCalculation" class="btn btn-success btn-sm" :disabled="busy || saving || !paymentPreview || accrual.has_draft" @click="emit('save-payment',{amount:editedPayment,reset:false})">{{ savedPayment ? 'Сохранено' : 'Сохранить' }}</button>
                         <button v-if="accrual.has_draft" class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('save-payment',{amount:'',reset:true})">Сбросить к расчётной</button>
                         <button v-if="employeeRights.approve_payments" class="btn btn-primary btn-sm" :disabled="busy || saving || !paymentPreview || !approvalDate" @click="emit('approve',editedPayment)">Согласовать</button> <!-- новый код chat: синяя кнопка -->
-                        <span v-if="employeeRights.approve_payments" class="text-secondary small">Дата согласования: {{ dateLabel(approvalDate) }}</span>
                     </template>
-                    <template v-else><span class="text-success">Согласовано {{ dateLabel(approvalDate) }}</span><button v-if="employeeRights.approve_payments" class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('cancel-approval')">Отменить согласование</button></template>
+                    <button v-else-if="employeeRights.approve_payments" class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('cancel-approval')">Отменить согласование</button>
                 </div>
               </div>
                 <div v-if="accrual.draft_reset" class="text-warning-emphasis small mt-2">Исходные данные изменились, сохранённая выплата сброшена.</div>
@@ -515,20 +514,19 @@ onBeforeUnmount(() => {
 .payment-approved { background: #eef9f2; border-color: #c3e6d0; }
 .payment-approved .salary-payable-amount { color: #146c43; }
 #salary-detail-payment:disabled { cursor: default; caret-color: transparent; } /* новый код chat: заблокированная выплата без курсора ввода */
-.salary-payment-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(170px, .85fr) auto; align-items: center; gap: 12px 20px; }
+.salary-payment-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(170px, .85fr) auto; align-items: center; gap: 6px 20px; }
+.salary-payable, .salary-input-group { display: grid; grid-row: 1 / span 3; grid-template-rows: subgrid; align-items: center; align-self: stretch; }
 .salary-payable { overflow-wrap: anywhere; }
-.salary-total-label { font-size: 12px; color: #41536c; }
+.salary-total-label, .salary-input-group .form-label { font-size: 12px; font-weight: 600; color: #41536c; margin: 0; }
 .salary-payable-amount { font-size: 26px; font-weight: 600; line-height: 1.25; color: #084298; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .salary-input-group { min-width: 0; }
-.salary-input-group .form-label { font-size: 12px; font-weight: 600; margin-bottom: 7px; }
 .salary-input-group :deep(input) { font-size: 15px; min-height: 38px; border-radius: 7px; font-variant-numeric: tabular-nums; }
 .salary-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; max-width: 310px; }
 .salary-actions:empty { display: none; }
-.salary-actions span { flex-basis: 100%; text-align: right; font-size: 12px; }
+.salary-actions { grid-area: 2 / 3; }
 @media (max-width: 900px) {
     .salary-payment-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .salary-actions { grid-column: 1 / -1; max-width: none; justify-content: flex-start; }
-    .salary-actions span { flex-basis: auto; text-align: left; }
+    .salary-actions { grid-area: 4 / 1 / auto / -1; max-width: none; justify-content: flex-start; }
 }
 .salary-actions .btn, .salary-footer .btn { font-size: 13px; border-radius: 7px; padding: 6px 12px; }
 .calendar-heading { font-weight: 600; color: #344054; }
@@ -544,14 +542,14 @@ onBeforeUnmount(() => {
     .salary-header { padding: 16px; }
     .salary-header h5 { font-size: 16px; }
     .salary-info-panel, .salary-payment-panel, .salary-calendar-panel, .salary-record-panel { padding: 12px; }
-    .salary-payment-grid { grid-template-columns: 1fr; }
+    .salary-payment-grid { grid-template-columns: minmax(0, 1fr) minmax(130px, 1fr); column-gap: 8px; }
+    .salary-payable-amount { font-size: 18px; }
     .salary-avatar { display: none; }
     .work-metrics > div { padding: 0 5px; }
     .work-metrics dt { font-size: 11px; }
     .salary-calendar { gap: 3px; }
     .calendar-day { min-height: 36px; padding: 2px; }
     .calendar-day strong { font-size: 11px; }
-    .salary-actions .small { flex-basis: 100%; }
 }
 /* --------- конец нового кода chat */
 
