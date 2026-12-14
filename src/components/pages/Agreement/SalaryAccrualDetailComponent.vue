@@ -13,20 +13,36 @@
             <!-- --------- новый код chat: финансовые данные слева, справочные справа -->
             <div class="row g-3 mb-3 salary-summary">
                 <!-- новый код chat: работа и ставка слева, расчёт зарплаты справа -->
-                <div class="col-md-6"><section class="salary-info-panel salary-reference-panel">
-                    <h6 class="salary-section-title"><i class="bi bi-person-badge" aria-hidden="true"></i> Работа и ставка</h6>
-                    <div class="d-flex justify-content-between gap-2 mb-1"><span>Ставка за смену</span><strong>{{ money(accrual.salary_rate_kopecks) }}</strong></div>
-                    <div class="d-flex justify-content-between gap-2 mb-1"><span>Устроен официально</span><strong>{{ accrual.officially_employed ? 'Да' : 'Нет' }}</strong></div>
-                    <!-- новый код chat: отметка об алиментах из профиля сотрудника -->
-                    <div class="d-flex justify-content-between gap-2 mb-1"><span>Алименты</span><strong>{{ accrual.has_alimony ? 'Да' : 'Нет' }}</strong></div>
-                    <div class="d-flex justify-content-between gap-2 mb-1"><span>Оф. зарплата в месяц</span><strong>{{ accrual.officially_employed ? money(accrual.monthly_salary_kopecks || 0) : '—' }}</strong></div>
-                    <div class="d-flex justify-content-between gap-2 mb-1"><span>Отработано часов</span><strong>{{ String(accrual.total_hours ?? 0).replace('.', ',') }}</strong></div>
-                    <div class="d-flex justify-content-between gap-2 mb-1"><span>Часов в смене</span><strong>{{ accrual.shift_hours }}</strong></div>
-                    <div class="d-flex justify-content-between gap-2"><span>Отработано смен</span><strong>{{ totalShifts }}</strong></div>
-                </section></div>
+                <div class="col-md-6 d-flex flex-column gap-2">
+                    <section class="salary-info-panel salary-reference-panel h-auto flex-grow-1 py-2">
+                        <h6 class="salary-section-title mb-2"><i class="bi bi-person-badge" aria-hidden="true"></i> Работа</h6>
+                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Устроен официально</span><strong>{{ accrual.officially_employed ? 'Да' : 'Нет' }}</strong></div>
+                        <!-- новый код chat: отметка об алиментах из профиля сотрудника -->
+                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Алименты</span><strong>{{ accrual.has_alimony ? 'Да' : 'Нет' }}</strong></div>
+                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Оф. зарплата в месяц</span><strong>{{ accrual.officially_employed ? money(accrual.monthly_salary_kopecks || 0) : '—' }}</strong></div>
+                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Отработано часов</span><strong>{{ String(accrual.total_hours ?? 0).replace('.', ',') }}</strong></div>
+                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Часов в смене</span><strong>{{ accrual.shift_hours }}</strong></div>
+                        <div class="d-flex justify-content-between gap-2"><span>Отработано смен</span><strong>{{ totalShifts }}</strong></div>
+                    </section>
+                    <section class="salary-info-panel h-auto py-2">
+                        <h6 class="salary-section-title mb-1"><i class="bi bi-cash" aria-hidden="true"></i> Ставка</h6>
+                        <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                            <label for="monthly-shift-rate">Ставка за смену</label>
+                            <strong v-if="approved">{{ money(accrual.salary_rate_kopecks) }}</strong>
+                            <div v-else class="input-group input-group-sm w-auto">
+                                <MoneyInputComponent id="monthly-shift-rate" v-model="shiftRate" class="form-control" style="max-width: 9em" :disabled="busy || savingRate" />
+                                <button type="button" class="btn btn-outline-primary" :disabled="busy || savingRate || !shiftRate || Number(String(shiftRate).replace(',', '.')) === accrual.salary_rate_kopecks / 100" @click="saveRate">Сохранить</button>
+                            </div>
+                        </div>
+                        <div v-if="rateError" class="text-danger small" role="alert">{{ rateError }}</div>
+                    </section>
+                </div>
                 <div class="col-md-6"><section class="salary-info-panel">
                     <h6 class="salary-section-title"><i class="bi bi-calculator" aria-hidden="true"></i> Расчёт зарплаты</h6>
-                    <div v-for="item in financialRows" :key="item.label" class="d-flex justify-content-between gap-2 mb-1"><span>{{ item.label }}</span><strong>{{ money(item.value) }}</strong></div>
+                    <div v-for="item in financialRows" :key="item.label" class="d-flex justify-content-between gap-2 mb-1">
+                        <span>{{ item.label }}</span>
+                        <strong :class="{ 'fw-normal': Number(item.value ?? 0) === 0 }">{{ money(item.value) }}</strong>
+                    </div>
                     <div class="d-flex justify-content-between gap-2 mb-1"><span>Премии</span><strong>{{ money(accrual.bonuses_kopecks || 0) }} <span v-if="paymentPreview?.bonus" class="text-success">+ {{ money(paymentPreview.bonus) }}</span></strong></div>
                     <div v-if="paymentPreview?.companyDebt" class="d-flex justify-content-between gap-2 text-danger"><span>Новый долг К.</span><strong>+ {{ money(paymentPreview.companyDebt) }}</strong></div>
                     <div v-if="paymentPreview?.employeeDebt" class="d-flex justify-content-between gap-2 text-danger"><span>Новый долг С.</span><strong>+ {{ money(paymentPreview.employeeDebt) }}</strong></div>
@@ -97,7 +113,15 @@
             </template>
         </div>
         <!-- новый код chat: кнопка закрытия доступна при прокрутке -->
-        <div class="modal-footer salary-footer"><button class="btn btn-sm btn-outline-secondary" @click="close">Закрыть</button></div>
+        <div class="modal-footer salary-footer">
+          <nav v-if="rows.length > 1" class="me-auto d-flex gap-2" aria-label="Переключение сотрудников">
+            <button v-for="step in [-1, 1]" :key="step" type="button" class="btn btn-light employee-arrow"
+                :class="step < 0 ? 'previous' : 'next'" :disabled="busy || saving || savingRate || rowIndex < 0 || !rows[rowIndex + step]"
+                :aria-label="step < 0 ? 'Предыдущий сотрудник' : 'Следующий сотрудник'" :title="rows[rowIndex + step]?.employee_name"
+                @click="emit('select', rows[rowIndex + step])"><i :class="step < 0 ? 'bi bi-chevron-left' : 'bi bi-chevron-right'" aria-hidden="true"></i></button>
+          </nav>
+          <button class="btn btn-sm btn-outline-secondary" @click="close">Закрыть</button>
+        </div>
     </div></div></div>
     </Teleport>
 </template>
@@ -112,10 +136,29 @@ import api from '../../../api';
 import { canAccess } from '../../../utils/agreementAccess'; // новый код chat
 import MoneyInputComponent from '../../MoneyInputComponent.vue'; // новый код chat: общее поле денежных сумм
 import { Modal } from 'bootstrap/dist/js/bootstrap.bundle.min.js'; // новый код chat: тот же Bootstrap, что подключён в main.js
-const props = defineProps({agreementId: {type: [String, Number], required: true}, month: {type: Object, required: true}, accrual: {type: Object, required: true}, approved:Boolean, approvalDate:String, paymentAmount:String, busy:Boolean, actionError:String}); // новый код chat: согласованная выплата
+const props = defineProps({agreementId: {type: [String, Number], required: true}, month: {type: Object, required: true}, accrual: {type: Object, required: true}, rows: {type: Array, required: true}, approved:Boolean, approvalDate:String, paymentAmount:String, busy:Boolean, actionError:String});
+const rowIndex = computed(() => props.rows.findIndex(row => row.employee_card_id === props.accrual.employee_card_id));
 // --------- новый код chat: параметры согласованной выплаты
 // новый код chat: локальный ввод меняет только предварительное отображение до сохранения
 const editedPayment = ref(props.paymentAmount ?? '0');
+const shiftRate = ref(''), savingRate = ref(false), rateError = ref('');
+watch(() => props.accrual, row => {
+    shiftRate.value = (row.salary_rate_kopecks / 100).toFixed(2);
+    rateError.value = '';
+}, {immediate:true});
+async function saveRate() {
+    if (savingRate.value || props.approved) return;
+    savingRate.value = true;
+    rateError.value = '';
+    try {
+        await api.put(`/agreements/${props.agreementId}/timesheetmonth/${props.month.ID}/accruals/rate`, {
+            employee_card_id: props.accrual.employee_card_id, rate: String(shiftRate.value), revision: props.accrual.revision
+        });
+        emit('changed');
+    } catch (err) {
+        rateError.value = typeof err.response?.data === 'string' ? err.response.data.trim() : 'Не удалось сохранить ставку.';
+    } finally { savingRate.value = false; }
+}
 // новый код chat: сумма алиментов приходит из списка незакрытых удержаний
 const previewPayable = computed(() => Number(props.accrual.payable_kopecks));
 watch(() => [props.accrual,props.paymentAmount], () => { editedPayment.value = props.paymentAmount ?? '0'; });
@@ -130,7 +173,7 @@ const paymentPreview = computed(() => {
     return {amount:value,bonus:Math.max(0,value-base),companyDebt:Math.max(0,base-value),employeeDebt:Math.max(0,-Number(previewPayable.value))};
 });
 // --------- конец нового кода chat
-const emit = defineEmits(['close', 'changed', 'save-payment', 'approve', 'cancel-approval']); // новый код chat: обновление начислений после прощения
+const emit = defineEmits(['close', 'select', 'changed', 'save-payment', 'approve', 'cancel-approval']);
 // --------- новый код chat: сохранение отличающейся суммы и финансовая сводка
 const differsFromCalculation = computed(() => !!paymentPreview.value && paymentPreview.value.amount !== Math.max(0,Number(previewPayable.value)));
 const savedPayment = computed(() => props.accrual.has_draft && paymentPreview.value?.amount === Number(props.accrual.payment_kopecks)); // новый код chat: сравниваем с сохранённой суммой, а не вводом в таблице
@@ -321,6 +364,12 @@ onBeforeUnmount(() => {
 
 /* --------- новый код chat: современная компоновка в стилистике карточек сайта */
 .salary-dialog { max-width: 960px; }
+.employee-arrow { display:grid; place-items:center; width:36px; height:36px; border-radius:50%; }
+@media (min-width: 1080px) {
+    .employee-arrow { position:fixed; top:50%; transform:translateY(-50%); }
+    .employee-arrow.previous { left:clamp(12px,3vw,60px); }
+    .employee-arrow.next { right:clamp(12px,3vw,60px); }
+}
 .salary-detail .modal-content { border: 1px solid var(--bs-border-color); border-radius: 16px; overflow: hidden; box-shadow: 0 18px 60px #14213926; color: #111827; }
 .salary-header { padding: 20px 24px; background: #fff; gap: 16px; }
 .salary-header h5 { font-size: 19px; font-weight: 600; line-height: 1.4; }

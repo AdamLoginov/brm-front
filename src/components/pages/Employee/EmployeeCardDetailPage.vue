@@ -61,7 +61,13 @@
               <div v-if="employeeCard.status"><dt>Уволен</dt><dd>{{ employeeCard.dismissal_date ? displayDate(employeeCard.dismissal_date) : 'Дата увольнения не указана' }}</dd></div>
             </dl>
             <dl class="employee-work-group">
-              <div v-if="employeeRights.view_employee_salary"><dt>Ставка за смену</dt><dd class="employee-money">{{ salaryRate }}</dd></div>
+              <div v-if="employeeRights.view_employee_salary"><dt>Ставка за смену</dt>
+                <dd class="d-flex align-items-baseline flex-wrap gap-2">
+                  <strong class="employee-money">{{ salaryRate }}</strong>
+                  <small v-if="rates.length" class="text-secondary fw-normal" :title="rates[0].agreement">{{ ratePeriod(rates[0]) }}</small>
+                  <button type="button" class="btn btn-link p-0 ms-auto" style="font-size: .875em" @click="historyOpen=true">Посмотреть историю</button>
+                </dd>
+              </div>
               <!-- --------- новый код chat: официальный статус и зарплата в общей строке -->
               <div class="employee-status-card employee-employment-summary">
                 <dt><i class="bi bi-shield-check" aria-hidden="true"></i><span>Устроен официально</span></dt>
@@ -171,6 +177,14 @@
     <template #footer><button class="btn btn-outline-secondary btn-sm" :disabled="savingCategory" @click="editedDocument=null">Отмена</button>
       <button class="btn btn-primary btn-sm" :disabled="savingCategory || !categories.length || !selectedCategory || (selectedCategory===editedDocument.category_employee_document_id && expiresOn===(editedDocument.expires_on || '')) || (categories.find(c=>c.ID===selectedCategory)?.has_expiry && !expiresOn)" @click="saveCategory">Сохранить</button></template>
   </WorkOrderDialog>
+  <WorkOrderDialog v-if="historyOpen && employeeRights.view_employee_salary" title="История ставок за смену" @close="historyOpen=false">
+    <p v-if="ratesLoading" role="status">Загрузка…</p>
+    <div v-else-if="ratesError" class="alert alert-danger" role="alert">{{ ratesError }}</div>
+    <p v-else-if="!rates.length" class="text-secondary">В доступных табелях ставок пока нет.</p>
+    <table v-else class="table table-sm align-middle"><thead><tr><th>Табель</th><th>Договор</th><th class="text-end">Ставка за смену</th></tr></thead>
+      <tbody><tr v-for="(row,index) in rates" :key="index"><td>{{ ratePeriod(row) }}</td><td>{{ row.agreement }}</td><td class="text-end text-nowrap">{{ formatRate(row.rate) }}</td></tr></tbody>
+    </table>
+  </WorkOrderDialog>
 </template>
 
 <script setup>
@@ -182,7 +196,7 @@ import { useRoute } from 'vue-router';
 import api from '../../../api';
 import WorkOrderDialog from '../Agreement/WorkOrderDialog.vue'; // новый код chat
 import { documentFileUrl, ensureFileAccess, openDocumentFile } from '../../../utils/fileAccess';
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'; // новый код chat
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'; // новый код chat
 // --------- новый код chat: копирование контактов с уведомлением, включая локальный HTTP
 const copyMessage = ref(''), copyFailed = ref(false);
 let copyTimer, copyDisposed = false;
@@ -281,12 +295,26 @@ const fullName = computed(() => [employeeCard.value?.surname, employeeCard.value
 const phones = computed(() => employeeCard.value?.phones?.length ? employeeCard.value.phones : (employeeCard.value?.phone ? [employeeCard.value.phone] : []));
 const displayDate = value => value && !String(value).startsWith('0001-') ? formatDateStr(value) || '—' : '—';
 const money = value => Number(value).toLocaleString('ru-RU', {style: 'currency', currency: 'RUB'});
-const salaryRate = computed(() => {
-  const raw = employeeCard.value?.salary_rate;
+const rates = ref([]), historyOpen = ref(false), ratesLoading = ref(false), ratesError = ref('');
+const ratePeriod = row => String(row.month).padStart(2,'0') + '.' + row.year;
+function formatRate(raw) {
   if (!raw?.trim()) return '—';
   const number = Number(raw.replace(/\s/g, '').replace(',', '.'));
   return Number.isFinite(number) ? money(number) : raw;
-});
+}
+const salaryRate = computed(() => formatRate(rates.value[0]?.rate ?? employeeCard.value?.salary_rate));
+watch(() => [route.params.id,employeeRights.value.view_employee_salary], async ([id,allowed],_,onCleanup) => {
+  let current = true;
+  onCleanup(() => { current = false; });
+  rates.value=[]; ratesError.value=''; historyOpen.value=false; ratesLoading.value=!!(id && allowed);
+  if (!id || !allowed) return;
+  try {
+    const {data} = await api.get(`/employeescard/${id}/shift-rates`);
+    if (current) rates.value=data;
+  } catch {
+    if (current) ratesError.value='Не удалось загрузить историю ставок.';
+  } finally { if (current) ratesLoading.value=false; }
+}, {immediate:true});
 
 const getEmployeeCardDetailHandler = async () => {
   loading.value = true;

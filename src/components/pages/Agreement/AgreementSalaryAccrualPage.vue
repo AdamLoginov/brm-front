@@ -76,8 +76,8 @@
                         <th scope="col" class="text-end">Штрафы</th> <!-- новый код chat -->
                         <th scope="col" class="text-end">Вычет 13%</th> <!-- новый код chat: от официальной месячной зарплаты -->
                         <th scope="col" class="text-end">Алименты</th> <!-- новый код chat: справочная колонка -->
-                        <th scope="col" class="text-end">Премии</th> <!-- новый код chat -->
                         <th scope="col" class="text-end" title="Долг компании">Долг К.</th><th scope="col" class="text-end" title="Долг сотрудника">Долг С.</th> <!-- новый код chat: сокращённые заголовки долгов -->
+                        <th scope="col" class="text-end">Премии</th> <!-- новый код chat -->
                         <th scope="col" class="text-end">Итого</th><th scope="col" class="salary-payment-heading">Выплата, ₽</th> <!-- новый код chat: компактная колонка выплаты -->
                         <!-- новый код chat: колонка даты расчёта удалена -->
                     </tr>
@@ -99,8 +99,8 @@
                         <!-- новый код chat: нулевое значение с подсветкой по отметке сотрудника -->
                         <td class="text-end text-nowrap" :class="{'salary-alimony-cell': accrual.has_alimony && !accrual.alimony_kopecks}" :title="accrual.has_alimony ? 'Сотрудник выплачивает алименты' : undefined">{{ formatMoney(accrual.alimony_kopecks || 0) }}</td> <!-- новый код chat: сохранённая сумма -->
                         <!-- --------- новый код chat: предварительная премия и долг с Bootstrap-подсказками -->
-                        <td class="text-end text-nowrap"><span v-payment-tooltip="paymentPreview(accrual).bonusTooltip" :class="{'text-success':paymentPreview(accrual).extra > 0}" :tabindex="paymentPreview(accrual).extra > 0 ? 0 : undefined">{{ formatMoney(paymentPreview(accrual).bonus) }}</span></td>
                         <td class="text-end"><span v-payment-tooltip="paymentPreview(accrual).debtTooltip" :class="{'text-danger':paymentPreview(accrual).shortfall > 0}" :tabindex="paymentPreview(accrual).shortfall > 0 ? 0 : undefined">{{ formatMoney(paymentPreview(accrual).debt) }}</span></td><td class="text-end">{{ formatMoney(accrual.employee_debt_kopecks || 0) }}</td>
+                        <td class="text-end text-nowrap"><span v-payment-tooltip="paymentPreview(accrual).bonusTooltip" :class="{'text-success':paymentPreview(accrual).extra > 0}" :tabindex="paymentPreview(accrual).extra > 0 ? 0 : undefined">{{ formatMoney(paymentPreview(accrual).bonus) }}</span></td>
                         <!-- --------- конец нового кода chat -->
                         <td class="text-end text-nowrap fw-semibold" :class="{'text-danger': accrual.payable_kopecks < 0}">{{ formatMoney(accrual.payable_kopecks) }}</td>
                         <!-- новый код chat: ввод выплаты в таблице, без открытия окна при работе с полем -->
@@ -133,8 +133,8 @@
                         <td class="text-end text-nowrap fw-bold">{{ formatMoney(totalPenaltiesKopecks) }}</td> <!-- новый код chat -->
                         <td class="text-end text-nowrap fw-bold">{{ formatMoney(totalDeductionKopecks) }}</td> <!-- новый код chat: сумма вычетов -->
                         <td class="text-end text-nowrap fw-bold">{{ formatMoney(totalAlimonyKopecks) }}</td> <!-- новый код chat: итог алиментов -->
-                        <td class="text-end text-nowrap fw-bold">{{ formatMoney(totalBonusesKopecks) }}</td> <!-- новый код chat -->
                         <td class="text-end">{{ formatMoney(totalCompanyDebtKopecks) }}</td><td class="text-end">{{ formatMoney(totalEmployeeDebtKopecks) }}</td> <!-- новый код chat -->
+                        <td class="text-end text-nowrap fw-bold">{{ formatMoney(totalBonusesKopecks) }}</td> <!-- новый код chat -->
                         <td class="text-end text-nowrap fw-bold" :class="{'text-danger': totalPayableKopecks < 0}">{{ formatMoney(totalPayableKopecks) }}</td><td class="text-end fw-bold">{{ paymentTotal.valid ? formatMoney(paymentTotal.amount) : 'Проверьте суммы' }}</td> <!-- новый код chat -->
                     </tr>
                 </tfoot>
@@ -144,7 +144,8 @@
         <!-- новый код chat: история согласований отдельным модальным окном -->
         <SalaryApprovalHistoryComponent v-if="showApprovalHistory && selectedMonth" :agreement-id="route.params.id" :month-id="selectedMonthID" :month-label="monthLabel(selectedMonth)" @close="showApprovalHistory = false" @updated="applyHistoryResponse" />
         <!-- новый код chat: отдельное окно календаря и удержаний сотрудника -->
-        <SalaryAccrualDetailComponent v-if="selectedAccrual && selectedMonth" :agreement-id="route.params.id" :month="calculationMonth || selectedMonth" :accrual="selectedAccrual" :approved="!!selectedAccrual.approved" :approval-date="selectedAccrual.approval_date || approvalDate" :payment-amount="paymentAmounts[selectedAccrual.employee_card_id]" :busy="busy" :action-error="errorMessage" @close="selectedAccrual = null" @changed="refreshAfterPenalty" @save-payment="savePayment" @approve="approveEmployee" @cancel-approval="cancelEmployee" /> <!-- новый код chat: действия сотрудника -->
+        <SalaryAccrualDetailComponent v-if="selectedAccrual && selectedMonth" :agreement-id="route.params.id" :month="calculationMonth || selectedMonth" :accrual="selectedAccrual" :approved="!!selectedAccrual.approved" :approval-date="selectedAccrual.approval_date || approvalDate" :payment-amount="paymentAmounts[selectedAccrual.employee_card_id]" :busy="busy" :action-error="errorMessage" @close="selectedAccrual = null" @changed="refreshAfterPenalty" @save-payment="savePayment" @approve="approveEmployee" @cancel-approval="cancelEmployee"
+            :rows="sortedAccruals" @select="selectedAccrual = $event" />
     </div>
 </template>
 <!-- --------- конец нового кода chat -->

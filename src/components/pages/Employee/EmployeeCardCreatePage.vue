@@ -58,10 +58,6 @@
 
                             <div class="employee-work-group">
                                 <h3>Условия оплаты</h3>
-                                <div v-if="employeeRights.view_employee_salary">
-                                    <label for="create-employee-salary_rate" class="form-label">Ставка за смену, ₽</label>
-                                    <MoneyInputComponent id="create-employee-salary_rate" v-model="formData.salary_rate" class="form-control form-control-sm" placeholder="3 000" />
-                                </div>
                                 <div class="employee-employment-fields">
                                     <EmployeeEmploymentFields v-model:officially-employed="formData.officially_employed" v-model:monthly-salary-kopecks="formData.monthly_salary_kopecks" v-model:employment-order-number="formData.employment_order_number" v-model:employment-order-date="formData.employment_order_date" /> <!-- новый код chat: реквизиты приказа -->
                                 </div>
@@ -118,7 +114,6 @@ import api from '../../../api';
 // --------- новый код chat: специализации, телефоны и денежные поля
 import EmployeePhoneFields from './EmployeePhoneFields.vue';
 import EmployeeSpecializationFields from './EmployeeSpecializationFields.vue';
-import MoneyInputComponent from '../../MoneyInputComponent.vue';
 // --------- конец нового кода chat
 import EmployeeSizeFields from './EmployeeSizeFields.vue'; // новый код chat: размеры и ИТР
 import EmployeeEmploymentFields from './EmployeeEmploymentFields.vue'; // новый код chat: новые поля карточки
