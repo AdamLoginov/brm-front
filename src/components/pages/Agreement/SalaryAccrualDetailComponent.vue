@@ -51,18 +51,6 @@
             <div class="row g-3 mb-3 salary-summary">
                 <!-- новый код chat: работа и ставка слева, расчёт зарплаты справа -->
                 <div class="col-md-6 d-flex flex-column gap-3">
-                    <section class="salary-info-panel h-auto flex-grow-1">
-                        <h6 class="salary-section-title mb-2"><i class="bi bi-person-badge" aria-hidden="true"></i> Работа</h6>
-                        <dl class="work-metrics">
-                            <div><dt>Отработано часов</dt><dd>{{ String(accrual.total_hours ?? 0).replace('.', ',') }}</dd></div>
-                            <div><dt>Часов в смене</dt><dd>{{ accrual.shift_hours }}</dd></div>
-                            <div><dt>Отработано смен</dt><dd>{{ totalShifts }}</dd></div>
-                        </dl>
-                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Устроен официально</span><strong>{{ accrual.officially_employed ? 'Да' : 'Нет' }}</strong></div>
-                        <!-- новый код chat: отметка об алиментах из профиля сотрудника -->
-                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Алименты</span><strong>{{ accrual.has_alimony ? 'Да' : 'Нет' }}</strong></div>
-                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Оф. зарплата в месяц</span><strong>{{ accrual.officially_employed ? money(accrual.monthly_salary_kopecks || 0) : '—' }}</strong></div>
-                    </section>
                     <section class="salary-info-panel h-auto">
                         <h6 class="salary-section-title mb-1">
                             <i class="bi bi-cash" aria-hidden="true"></i> Ставка
@@ -77,6 +65,18 @@
                             </div>
                         </div>
                         <div v-if="rateError" class="text-danger small" role="alert">{{ rateError }}</div>
+                    </section>
+                    <section class="salary-info-panel h-auto flex-grow-1">
+                        <h6 class="salary-section-title mb-2"><i class="bi bi-person-badge" aria-hidden="true"></i> Работа</h6>
+                        <dl v-if="!canAccess(agreementId, 'timesheet')" class="work-metrics">
+                            <div><dt>Отработано часов</dt><dd>{{ String(accrual.total_hours ?? 0).replace('.', ',') }}</dd></div>
+                            <div><dt>Часов в смене</dt><dd>{{ accrual.shift_hours }}</dd></div>
+                            <div><dt>Отработано смен</dt><dd>{{ totalShifts }}</dd></div>
+                        </dl>
+                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Устроен официально</span><strong>{{ accrual.officially_employed ? 'Да' : 'Нет' }}</strong></div>
+                        <!-- новый код chat: отметка об алиментах из профиля сотрудника -->
+                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Алименты</span><strong>{{ accrual.has_alimony ? 'Да' : 'Нет' }}</strong></div>
+                        <div class="d-flex justify-content-between gap-2 mb-1"><span>Оф. зарплата в месяц</span><strong>{{ accrual.officially_employed ? money(accrual.monthly_salary_kopecks || 0) : '—' }}</strong></div>
                     </section>
                 </div>
                 <div class="col-md-6"><section class="salary-info-panel">
@@ -93,14 +93,33 @@
             <div v-if="loading" class="text-secondary" role="status">Загружаем табель и удержания…</div>
             <div v-else-if="error" class="alert alert-danger" role="alert">{{ error }} <button class="btn btn-sm btn-outline-danger" @click="load">Повторить</button></div>
             <template v-else>
-                <section v-if="canAccess(agreementId,'timesheet')" class="salary-calendar-panel"><h6 class="salary-section-title"><i class="bi bi-calendar3" aria-hidden="true"></i> Табель за {{ monthLabel }}</h6>
-                <div class="salary-calendar mb-2">
-                    <div v-for="weekday in weekdays" :key="weekday" class="calendar-heading">{{ weekday }}</div>
-                    <div v-for="(day, index) in calendar" :key="index" class="calendar-day" :class="{'calendar-blank': !day}" :style="{backgroundColor: day ? timesheetColors[day.mark] || '#fff' : undefined}">
-                        <template v-if="day"><span class="calendar-number">{{ day.number }}</span><strong :title="day.worked ? `${day.mark} ч.` : day.mark">{{ day.mark }}<small v-if="day.worked"> ч.</small></strong></template>
+                <div v-if="canAccess(agreementId, 'timesheet')" class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <section class="salary-calendar-panel h-100">
+                            <h6 class="salary-section-title"><i class="bi bi-calendar3" aria-hidden="true"></i> Табель за {{ monthLabel }}</h6>
+                            <div class="salary-calendar">
+                                <div v-for="weekday in weekdays" :key="weekday" class="calendar-heading">{{ weekday }}</div>
+                                <div v-for="(day, index) in calendar" :key="index" class="calendar-day" :class="{'calendar-blank': !day}" :style="{backgroundColor: day ? timesheetColors[day.mark] || '#fff' : undefined}">
+                                    <template v-if="day"><span class="calendar-number">{{ day.number }}</span><strong :title="day.worked ? `${day.mark} ч.` : day.mark">{{ day.mark }}<small v-if="day.worked"> ч.</small></strong></template>
+                                </div>
+                            </div>
+                        </section>
+                    </div>
+                    <div class="col-md-6">
+                        <section class="salary-info-panel">
+                            <h6 class="salary-section-title"><i class="bi bi-bar-chart" aria-hidden="true"></i> Статистика за месяц</h6>
+                            <dl class="work-metrics">
+                                <div><dt>Отработано часов</dt><dd>{{ String(accrual.total_hours ?? 0).replace('.', ',') }}</dd></div>
+                                <div><dt>Часов в смене</dt><dd>{{ accrual.shift_hours }}</dd></div>
+                                <div><dt>Отработано смен</dt><dd>{{ totalShifts }}</dd></div>
+                            </dl>
+                            <div v-for="item in attendanceStats" :key="item.label" class="d-flex justify-content-between gap-2">
+                                <span>{{ item.label }}</span>
+                                <strong>{{ item.days }}</strong>
+                            </div>
+                        </section>
                     </div>
                 </div>
-                </section>
                 <section v-for="group in groups.filter(g=>canAccess(agreementId,g.section))" :key="group.title" class="salary-record-panel">
                     <h6 class="salary-record-heading"><span>{{ group.title }}</span><strong>{{ money(group.rows.reduce((sum, row) => sum + ((group.isPenalty && row.status !== 'active') || (group.isBonus && row.is_paid) ? 0 : Number(row.amount_kopecks)), 0)) }}</strong></h6> <!-- новый код chat: в сумму удержаний входят только актуальные штрафы -->
                     <p class="salary-record-description">{{ group.description }}</p>
@@ -279,6 +298,16 @@ const calendar = computed(() => {
     while (days.length % 7) days.push(null);
     return days;
 });
+// Считаем отметки по датам отображаемого табеля, включая сохранённые снимки.
+const attendanceStats = computed(() => {
+    const days = calendar.value.filter(Boolean);
+    return [
+        { label: 'Отработано дней', days: days.filter(day => day.worked).length },
+        { label: 'Прогулы, дней', days: days.filter(day => day.mark === 'П').length },
+        { label: 'На больничном, дней', days: days.filter(day => day.mark === 'Б').length },
+        { label: 'В дороге, дней', days: days.filter(day => day.mark === 'Д').length },
+    ];
+});
 // новый код chat: закрытые разделы не запрашиваем и не показываем в подробностях.
 const readSection=(section,url,fallback=[])=>canAccess(props.agreementId,section)?api.get(url):Promise.resolve({data:fallback});
 const groups = computed(() => [
@@ -371,9 +400,9 @@ onBeforeUnmount(() => {
 .salary-detail { font-size: 14px; } /* новый код chat: размеры и фон задаёт Bootstrap Modal */
 .salary-calendar { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .calendar-heading { text-align: center; font-size: 12px; padding: 4px; }
-.calendar-day { min-height: 64px; border: 1px solid var(--bs-border-color); border-radius: 6px; padding: 5px; display: flex; flex-direction: column; }
-.calendar-day strong { text-align: center; overflow-wrap: anywhere; }
-.calendar-number { font-size: 12px; }
+.calendar-day { min-height: 38px; border: 1px solid #e2e6ec; border-radius: 6px; padding: 2px 4px; display: flex; flex-direction: column; }
+.calendar-day strong { text-align: center; overflow-wrap: anywhere; font-size: 12px; line-height: 1.2; color: #111; }
+.calendar-number { font-size: 11px; line-height: 1.2; }
 .calendar-blank { visibility: hidden; }
 /* --------- конец нового кода chat */
 /* --------- конец нового кода chat */
@@ -502,12 +531,7 @@ onBeforeUnmount(() => {
     .salary-actions span { flex-basis: auto; text-align: left; }
 }
 .salary-actions .btn, .salary-footer .btn { font-size: 13px; border-radius: 7px; padding: 6px 12px; }
-.salary-calendar-panel { margin-bottom: 16px; }
-.salary-calendar { gap: 6px; }
 .calendar-heading { font-weight: 600; color: #344054; }
-.calendar-day { min-height: 48px; border-color: #e2e6ec; border-radius: 8px; }
-.calendar-number { line-height: 1.2; }
-.calendar-day strong { font-size: 14px; margin-top: 4px; color: #111; }
 .salary-record-panel { margin-top: 14px; }
 .salary-record-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
 .salary-record-heading strong { font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -525,8 +549,8 @@ onBeforeUnmount(() => {
     .work-metrics > div { padding: 0 5px; }
     .work-metrics dt { font-size: 11px; }
     .salary-calendar { gap: 3px; }
-    .calendar-day { min-height: 52px; padding: 4px 2px; }
-    .calendar-day strong { font-size: 12px; }
+    .calendar-day { min-height: 36px; padding: 2px; }
+    .calendar-day strong { font-size: 11px; }
     .salary-actions .small { flex-basis: 100%; }
 }
 /* --------- конец нового кода chat */

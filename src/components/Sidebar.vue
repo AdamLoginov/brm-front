@@ -46,7 +46,7 @@
         <div class="profile-actions">
           <router-link :to="{ name: 'users-all' }" :class="{ selected: route.path.startsWith('/users') }" @click="closeProfile(); emit('navigate')"><i class="bi bi-person-gear" aria-hidden="true"></i>Пользователи</router-link>
           <router-link :to="{ name: 'activity-log' }" exact-active-class="selected" @click="closeProfile(); emit('navigate')"><i class="bi bi-clock-history" aria-hidden="true"></i>Журнал действий</router-link> <!-- новый код chat -->
-          <router-link :to="{ name: 'system-notifications' }" exact-active-class="selected" @click="closeProfile(); emit('navigate')"><i class="bi bi-gear" aria-hidden="true"></i>Системы</router-link>
+          <router-link :to="{ name: 'system-notifications' }" exact-active-class="selected" @click="closeProfile(); emit('navigate')"><i class="bi bi-gear" aria-hidden="true"></i>Система</router-link>
           <button type="button" class="logout" :disabled="loggingOut" @click="handleLogout"><i class="bi bi-box-arrow-right" aria-hidden="true"></i>{{ loggingOut ? 'Выходим…' : 'Выйти' }}</button>
         </div>
       </details>
