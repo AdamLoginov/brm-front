@@ -13,25 +13,14 @@
                 <div class="modal-body">
                     <div class="d-flex mb-3">
                         <div class="col-8">
-                            <select v-model="formDataCreateTimeSheetMonth.month" class="form-select form-select-sm" aria-label="Small select example">
-                                <option :value="0">Выберете месяц</option>
-                                <option :value="1">Январь</option>
-                                <option :value="2">Февраль</option>
-                                <option :value="3">Март</option>
-                                <option :value="4">Апрель</option>
-                                <option :value="5">Май</option>
-                                <option :value="6">Июнь</option> 
-                                <option :value="7">Июль</option>
-                                <option :value="8">Август</option>
-                                <option :value="9">Сентябрь</option>
-                                <option :value="10">Октябрь</option>
-                                <option :value="11">Ноябрь</option>
-                                <option :value="12">Декабрь</option>
+                            <select v-model="formDataCreateTimeSheetMonth.month" class="form-select form-select-sm" aria-label="Месяц" :disabled="!availableMonths.length">
+                                <option v-if="!availableMonths.length" :value="0">Все месяцы уже заняты</option>
+                                <option v-for="month in availableMonths" :key="month.number" :value="month.number">{{ month.label }}</option>
                             </select>
                         </div>
                         <div class="col-4 ps-3">
                             <select v-model="formDataCreateTimeSheetMonth.year" class="form-select form-select-sm" aria-label="Small select example">
-                                <option selected>год</option>
+                                
                                 <option :value="2025">2025</option>
                                 <option :value="2026">2026</option>
                                 <option :value="2027">2027</option>
@@ -68,7 +57,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Закрыть</button>
-                    <button type="button" class="btn btn-primary btn-sm"  :disabled="settingsSaving || copyingEmployees" @click="createTimeSheetMonthHandler()">Сохранить</button> <!-- новый код chat: ждём завершения копирования -->
+                    <button type="button" class="btn btn-primary btn-sm"  :disabled="settingsSaving || copyingEmployees || !formDataCreateTimeSheetMonth.month" @click="createTimeSheetMonthHandler()">Сохранить</button> <!-- новый код chat: ждём завершения копирования -->
                 </div>
                 </div>
             </div>
@@ -157,6 +146,19 @@ const formDataCreateTimeSheetMonth = reactive({
     daily_allowance: '0', // новый код chat: суточные
 })
 
+// Периоды берём из уже загруженных табелей текущего договора.
+const props = defineProps({ existingPeriods: { type: Array, default: () => [] } });
+const months = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь']
+    .map((label, index) => ({ number: index + 1, label }));
+const availableMonths = computed(() => {
+    const used = new Set(props.existingPeriods.filter(p => Number(p.year) === Number(formDataCreateTimeSheetMonth.year)).map(p => Number(p.month)));
+    return months.filter(m => !used.has(m.number));
+});
+watch(availableMonths, list => {
+    if (!list.some(m => m.number === formDataCreateTimeSheetMonth.month))
+        formDataCreateTimeSheetMonth.month = list[0]?.number || 0;
+}, { immediate: true });
+
 // --------- новый код chat: снимаем недоступный выбор при смене периода
 watch(() => [formDataCreateTimeSheetMonth.year, formDataCreateTimeSheetMonth.month], () => {
     copyMessage.value = ''; // новый код chat: сообщение относится только к выбранному периоду
@@ -175,7 +177,7 @@ const getEmployeeCardHandler = async() =>{
 }
 
 const createTimeSheetMonthHandler = async() => {
-    if (settingsSaving.value || copyingEmployees.value || !validateSettings()) return; // новый код chat: не сохраняем незавершённый выбор
+    if (!formDataCreateTimeSheetMonth.month || settingsSaving.value || copyingEmployees.value || !validateSettings()) return; // новый код chat: не сохраняем незавершённый выбор
     settingsSaving.value = true; // новый код chat
     try{
         console.log("[Form Data ]", formDataCreateTimeSheetMonth)

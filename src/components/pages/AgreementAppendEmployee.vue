@@ -5,10 +5,11 @@
         <hr>
     </div>
 
+    <div v-if="message" class="alert alert-warning">{{ message }}</div>
     <div class="list-group">
         <div v-for="card in cards" :key="card.ID" class="list-group-item d-flex">
             <div class="col-1">
-                <input v-mode="card.check" class="form-check-input" type="checkbox" @change="putAgreementId(card.ID)">
+                <input v-model="card.check" :disabled="closed" class="form-check-input" type="checkbox" @change="putAgreementId(card.ID)">
             </div>
             <div class="col-4">{{ card.name }} {{ card.surname }} {{ card.middle_name }}</div>
             <div class="col-4">{{ card.profession }}</div>
@@ -19,12 +20,14 @@
 
 <script setup>
 import { onMounted, reactive, ref } from 'vue';
+import { isCompletedAgreement } from '../../utils/agreementAccess';
 import api from '../../api';
 import { useRoute } from 'vue-router';
 
 const route = useRoute();
 const agreementId = route.params.id;
 const cards = ref(null);
+const closed = ref(true), message = ref("");
 
 const putAgreementId= async(id) => {
     try{
@@ -37,12 +40,17 @@ const putAgreementId= async(id) => {
         const res = await api.post(`/agreements/employee/${id}/update`, answer)
         console.log(cards.value[id])
     }catch(err){
-        console.log(err)
+        message.value = err.response?.data || "Не удалось прикрепить сотрудника";
+        const card = cards.value.find(item => item.ID === id);
+        if (card) card.check = false;
     }
 }
 
 const getEmployeeCardHandler = async() =>{
     try{
+        const {data: agreement} = await api.get(`/agreements/${agreementId}`);
+        closed.value = isCompletedAgreement(agreement);
+        if (closed.value) message.value = 'Нельзя прикрепить сотрудника к завершённому договору';
         const res = await api.get('/employee-options');
         cards.value = res.data;
         cards.value.forEach(item => item.check = item.agreement_id !== agreementId ? false : true);

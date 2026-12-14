@@ -50,7 +50,7 @@
                                     <label for="update-employee-agreement" class="form-label">Договор</label>
                                     <select id="update-employee-agreement" v-model="formData.agreement_id" :disabled="formData.status" class="form-select form-select-sm">
                                         <option :value="0">Не закреплён за договором</option>
-                                        <option v-for="agreement in agreements" :key="agreement.ID" :value="agreement.ID">{{ agreement.short_name || agreement.name }}</option> <!-- новый код chat: краткое название договора, полное — если краткое не задано -->
+                                        <option v-for="agreement in agreements" v-show="!isCompletedAgreement(agreement) || agreement.ID === formData.agreement_id" :disabled="isCompletedAgreement(agreement)" :key="agreement.ID" :value="agreement.ID">{{ agreement.short_name || agreement.name }}</option> <!-- новый код chat: краткое название договора, полное — если краткое не задано -->
                                     </select>
                                 </div>
                                 <div>
@@ -114,7 +114,7 @@
 </template>
 
 <script setup>
-import { employeeRights } from '../../../utils/agreementAccess';
+import { employeeRights, isCompletedAgreement } from '../../../utils/agreementAccess';
 
 import { onMounted, reactive, ref, watch } from 'vue';
 import api from '../../../api';

@@ -5,7 +5,7 @@
         <div class="sheet-heading">
             <h2><i class="bi bi-calendar3" aria-hidden="true"></i>Рабочий табель</h2>
             <fieldset :disabled="editingList || listBusy" :inert="editingList || listBusy" class="d-flex gap-2 align-items-center border-0 p-0 m-0"> <!-- новый код chat: настройки и меню недоступны при правке списка -->
-                <time-sheet-create-update-component/>
+                <time-sheet-create-update-component :existing-periods="timesheetMonth" />
                 <!-- новый код chat: передача настроек смены, штрафа и суточных -->
                 <TimeSheetUpdateComponent :daily_allowance_kopecks="timesheetMonth_select.daily_allowance_kopecks" :shift_hours="timesheetMonth_select.shift_hours" :absence_penalty_kopecks="timesheetMonth_select.absence_penalty_kopecks" :month="timesheetMonth_select.month" :year="timesheetMonth_select.year" :employees_id="timesheetMonth_select.employees" :timesheetMonth_id="timesheetMonth_select.ID"/>
                 <div class="dropdown">

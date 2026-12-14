@@ -18,6 +18,9 @@ export const routeSections = {
  agreement:'','agreement-update':'',
 };
 export function canAccess(id,section=''){return !!grants.value[id]?.[''] && (!section || !!grants.value[id]?.[section]);}
+export function isCompletedAgreement(agreement) {
+ return /^(закончен|законченный|заверш[её]н|заверш[её]нный)$/i.test((agreement.status || "").trim());
+}
 export function canOpenRoute(route){const rights = employeeRights.value;
  if (['user-create','user-upload'].includes(route.name)) return !!rights.manage_users;
  if (route.name === 'employee-card-create') return rights.view_employees && rights.edit_employees;

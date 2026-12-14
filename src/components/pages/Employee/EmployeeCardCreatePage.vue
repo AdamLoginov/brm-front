@@ -111,7 +111,7 @@
 </template>
 
 <script setup>
-import { employeeRights } from '../../../utils/agreementAccess';
+import { employeeRights, isCompletedAgreement } from '../../../utils/agreementAccess';
 
 import { onMounted, reactive, ref, watch } from 'vue';
 import api from '../../../api';
@@ -183,7 +183,7 @@ const agreements = ref(null);
 const getAgreementHandler = async()=>{
     try{
         const res = await api.get('/agreements');
-        agreements.value = res.data;
+        agreements.value = res.data.filter(a => !isCompletedAgreement(a));
         console.log("[Договоры]:", agreements.value)
     }catch(err){
         console.log(err);
