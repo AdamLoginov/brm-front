@@ -235,14 +235,6 @@ const sortedAccruals = computed(() => {
     });
     return rows.sort((a, b) => {
         if (!!a.approved !== !!b.approved) return a.approved ? 1 : -1;
-        if (a.approved) {
-            const order = row => row.pendingAction ? Number.MAX_SAFE_INTEGER : Number(row.approval_id || 0);
-            const difference = order(a) - order(b);
-            if (difference) return difference;
-            if (a.pendingAction && b.pendingAction) {
-                return pendingRows.value.get(a.employee_card_id).order - pendingRows.value.get(b.employee_card_id).order;
-            }
-        }
         return a.employee_name.localeCompare(b.employee_name, 'ru') || a.employee_card_id - b.employee_card_id;
     });
 });
