@@ -65,7 +65,19 @@
                         </div>
                         <div v-if="rateError" class="text-danger small" role="alert">{{ rateError }}</div>
                     </section>
-                    <section class="salary-info-panel h-auto flex-grow-1">
+                    <section v-if="canAccess(agreementId, 'timesheet') && !loading && !error" class="salary-info-panel h-auto flex-grow-1">
+                        <h6 class="salary-section-title"><i class="bi bi-bar-chart" aria-hidden="true"></i> Статистика за месяц</h6>
+                        <dl class="work-metrics">
+                            <div><dt>Отработано часов</dt><dd>{{ String(accrual.total_hours ?? 0).replace('.', ',') }}</dd></div>
+                            <div><dt>Часов в смене</dt><dd>{{ accrual.shift_hours }}</dd></div>
+                            <div><dt>Отработано смен</dt><dd>{{ totalShifts }}</dd></div>
+                        </dl>
+                        <div v-for="item in attendanceStats" :key="item.label" class="d-flex justify-content-between gap-2">
+                            <span>{{ item.label }}</span>
+                            <strong>{{ item.days }}</strong>
+                        </div>
+                    </section>
+                    <section v-else class="salary-info-panel h-auto flex-grow-1">
                         <h6 class="salary-section-title mb-2"><i class="bi bi-person-badge" aria-hidden="true"></i> Работа</h6>
                         <dl v-if="!canAccess(agreementId, 'timesheet')" class="work-metrics">
                             <div><dt>Отработано часов</dt><dd>{{ String(accrual.total_hours ?? 0).replace('.', ',') }}</dd></div>
@@ -106,16 +118,11 @@
                     </div>
                     <div class="col-md-6">
                         <section class="salary-info-panel">
-                            <h6 class="salary-section-title"><i class="bi bi-bar-chart" aria-hidden="true"></i> Статистика за месяц</h6>
-                            <dl class="work-metrics">
-                                <div><dt>Отработано часов</dt><dd>{{ String(accrual.total_hours ?? 0).replace('.', ',') }}</dd></div>
-                                <div><dt>Часов в смене</dt><dd>{{ accrual.shift_hours }}</dd></div>
-                                <div><dt>Отработано смен</dt><dd>{{ totalShifts }}</dd></div>
-                            </dl>
-                            <div v-for="item in attendanceStats" :key="item.label" class="d-flex justify-content-between gap-2">
-                                <span>{{ item.label }}</span>
-                                <strong>{{ item.days }}</strong>
-                            </div>
+                            <h6 class="salary-section-title mb-2"><i class="bi bi-person-badge" aria-hidden="true"></i> Работа</h6>
+                            <div class="d-flex justify-content-between gap-2 mb-1"><span>Устроен официально</span><strong>{{ accrual.officially_employed ? 'Да' : 'Нет' }}</strong></div>
+                            <!-- новый код chat: отметка об алиментах из профиля сотрудника -->
+                            <div class="d-flex justify-content-between gap-2 mb-1"><span>Алименты</span><strong>{{ accrual.has_alimony ? 'Да' : 'Нет' }}</strong></div>
+                            <div class="d-flex justify-content-between gap-2 mb-1"><span>Оф. зарплата в месяц</span><strong>{{ accrual.officially_employed ? money(accrual.monthly_salary_kopecks || 0) : '—' }}</strong></div>
                         </section>
                     </div>
                 </div>
