@@ -300,9 +300,9 @@ const attendanceStats = computed(() => {
     const days = calendar.value.filter(Boolean);
     return [
         { label: 'Отработано дней', days: days.filter(day => day.worked).length },
-        { label: 'Прогулы, дней', days: days.filter(day => day.mark === 'П').length },
-        { label: 'На больничном, дней', days: days.filter(day => day.mark === 'Б').length },
-        { label: 'В дороге, дней', days: days.filter(day => day.mark === 'Д').length },
+        { label: 'Прогулы', days: days.filter(day => day.mark === 'П').length },
+        { label: 'На больничном', days: days.filter(day => day.mark === 'Б').length },
+        { label: 'В дороге', days: days.filter(day => day.mark === 'Д').length },
     ];
 });
 // новый код chat: закрытые разделы не запрашиваем и не показываем в подробностях.

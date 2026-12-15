@@ -123,7 +123,11 @@
                         <td class="text-end"><span v-payment-tooltip="paymentPreview(accrual).debtTooltip" :class="{'text-danger':paymentPreview(accrual).shortfall > 0}" :tabindex="paymentPreview(accrual).shortfall > 0 ? 0 : undefined">{{ formatMoney(paymentPreview(accrual).debt) }}</span></td><td class="text-end">{{ formatMoney(accrual.employee_debt_kopecks || 0) }}</td>
                         <td class="text-end text-nowrap"><span v-payment-tooltip="paymentPreview(accrual).bonusTooltip" :class="{'text-success':paymentPreview(accrual).extra > 0}" :tabindex="paymentPreview(accrual).extra > 0 ? 0 : undefined">{{ formatMoney(paymentPreview(accrual).bonus) }}</span></td>
                         <!-- --------- конец нового кода chat -->
-                        <td class="text-end text-nowrap fw-semibold" :class="{'text-danger': accrual.payable_kopecks < 0}">{{ formatMoney(accrual.payable_kopecks) }}</td>
+                        <td v-if="showApprovedPayment(accrual)" class="text-end text-nowrap fw-semibold text-primary"
+                            tabindex="0" v-payment-tooltip="`Расчётная сумма (итого): ${formatMoney(accrual.payable_kopecks)}. К выплате: ${formatMoney(accrual.payment_kopecks)}`">
+                            {{ formatMoney(accrual.payment_kopecks) }}
+                        </td>
+                        <td v-else class="text-end text-nowrap fw-semibold" :class="{'text-danger': accrual.payable_kopecks < 0}">{{ formatMoney(accrual.payable_kopecks) }}</td>
                         <!-- новый код chat: ввод выплаты в таблице, без открытия окна при работе с полем -->
                         <td v-if="paymentsOpen" class="text-end text-nowrap salary-payment-cell" @click.stop @keydown.stop>
                             <!-- новый код chat: сохранённая выплата заблокирована до сброса -->
@@ -326,6 +330,9 @@ let requestVersion = 0;
 
 const formatMoney = (kopecks) => (Number(kopecks) / 100).toLocaleString('ru-RU', {style: 'currency', currency: 'RUB'});
 // --------- новый код chat: меняется только отображение, исходный расчёт не затрагивается
+// В окне согласования расчёт и выплата уже показаны в отдельных колонках.
+const showApprovedPayment = row => !paymentsOpen.value && row.approved && row.payment_kopecks != null
+    && Number(row.payment_kopecks) !== Number(row.payable_kopecks);
 const paymentPreview = row => {
     const entered = paymentCents(paymentAmounts.value[row.employee_card_id]);
     const base = BigInt(Math.max(0, row.payable_kopecks));
