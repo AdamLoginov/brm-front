@@ -33,14 +33,13 @@
                     <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>{{ employeeRights.approve_payments ? 'Согласовать зарплаты' : 'Выплаты' }}
                 </button>
                 <div v-if="paymentsOpen && accruals.length" class="salary-commands">
-                    <div v-if="employeeRights.approve_payments"><label for="salary-approval-date" class="form-label">Дата согласования</label><input id="salary-approval-date" v-model="approvalDate" type="date" class="form-control form-control-sm" :disabled="busy"></div>
                     <button v-if="employeeRights.approve_payments && !selectionMode" class="btn btn-primary btn-sm" :disabled="busy" @click="startApprovalSelection">Изменить согласования</button>
                     <!-- новый код chat: общий сброс сохранений несогласованных сотрудников -->
                     <button v-if="!selectionMode" class="btn btn-outline-secondary btn-sm" :disabled="busy || !hasResettableDrafts" @click="resetAllPaymentDrafts">Сбросить сохранения</button>
                     <template v-else>
                         <!-- новый код chat: одна кнопка переключает выделение всех сотрудников -->
                         <button class="btn btn-outline-secondary btn-sm" :disabled="busy" @click="toggleAllApprovals">Выбрать</button>
-                        <button class="btn btn-primary btn-sm" :disabled="busy || !selectionChanged || !approvalDate" @click="applySelectedApprovals">Применить</button>
+                        <button class="btn btn-primary btn-sm" :disabled="busy || !selectionChanged" @click="applySelectedApprovals">Применить</button>
                         <button class="btn btn-secondary btn-sm" :disabled="busy" @click="selectionMode = false">Отмена</button>
                     </template>
                 </div>
@@ -55,12 +54,6 @@
                 <div><dt>Итого</dt><dd :class="{'text-danger': totalPayableKopecks < 0}">{{ formatMoney(totalPayableKopecks) }}</dd></div>
                 <div><dt>Выплата</dt><dd :class="paymentTotal.valid ? 'text-primary' : 'text-danger'">{{ paymentTotal.valid ? formatMoney(paymentTotal.amount) : 'Проверьте суммы' }}</dd></div>
             </dl>
-            <details class="salary-help border-top">
-                <summary><i class="bi bi-info-circle me-1" aria-hidden="true"></i> Как рассчитываются начисления</summary>
-                <p>Часы по табелю ÷ часы в смене × ставка за смену для выбранного месяца. Пустая или некорректная ставка считается нулевой.</p>
-                <p>При открытии страницы и смене табеля расчёт обновляется. Учитываются штрафы за выбранный месяц, все актуальные авансы и невозмещённые личные расходы по договору.</p>
-                <p>Авансы и расходы могут повторяться в разных табелях. Остатки по табелям складывать нельзя.</p>
-            </details>
         </section>
 
         <div v-if="errorMessage" class="alert alert-danger" role="alert">{{ errorMessage }}</div>
@@ -153,7 +146,7 @@
                                 <ul class="dropdown-menu dropdown-menu-end">
                                     <!-- новый код chat: сброс доступен только для сохранённой выплаты -->
                                     <li v-if="accrual.has_draft && !accrual.approved"><button type="button" class="dropdown-item" :disabled="busy" @click="saveTablePayment(accrual, true)">Сбросить сохранение</button></li> <!-- новый код chat: явное название сброса черновика -->
-                                    <li v-if="employeeRights.approve_payments && !accrual.approved"><button type="button" class="dropdown-item" :disabled="busy || !approvalDate || paymentCents(paymentAmounts[accrual.employee_card_id]) === null" @click="approveTableEmployee(accrual)">Согласовать</button></li>
+                                    <li v-if="employeeRights.approve_payments && !accrual.approved"><button type="button" class="dropdown-item" :disabled="busy || paymentCents(paymentAmounts[accrual.employee_card_id]) === null" @click="approveTableEmployee(accrual)">Согласовать</button></li>
                                     <li v-else-if="employeeRights.approve_payments"><button type="button" class="dropdown-item" :disabled="busy" @click="cancelTableEmployee(accrual)">Сбросить согласование</button></li> <!-- новый код chat: отмена согласования прямо из строки -->
                                 </ul>
                             </div>
@@ -258,7 +251,7 @@ const selectedAccrual = ref(null); // новый код chat: сотрудник
 const showApprovalHistory = ref(false); // новый код chat
 const selectedMonth = computed(() => months.value.find(month => Number(month.ID) === Number(selectedMonthID.value))); // новый код chat: месяц календаря
 // --------- новый код chat: выплаты и сохранённое согласование
-const approved = ref(false), approvalID = ref(null), approvalDate = ref(new Date().toLocaleDateString('sv-SE', {timeZone:'Europe/Moscow'}));
+const approved = ref(false), approvalID = ref(null);
 const revision = ref(''), paymentAmounts = ref({});
 const totalCompanyDebtKopecks = ref(0), totalEmployeeDebtKopecks = ref(0);
 // --------- новый код chat: выбор и порядок сотрудников
@@ -381,7 +374,6 @@ const applyResponse = (data) => {
     calculationMonth.value = data.calendar_month ? {ID:selectedMonthID.value,month:data.calendar_month,year:data.calendar_year} : null; // новый код chat
     // --------- новый код chat: восстановление согласованной или расчётной выплаты
     approved.value = !!data.approved; approvalID.value = data.approval_id || null; revision.value = data.revision || '';
-    if (data.approval_date) approvalDate.value = data.approval_date;
     totalCompanyDebtKopecks.value = data.total_company_debt_kopecks || 0;
     totalEmployeeDebtKopecks.value = data.total_employee_debt_kopecks || 0;
     paymentAmounts.value = Object.fromEntries(accruals.value.map(row => [row.employee_card_id,centsText(row.payment_kopecks ?? Math.max(0,row.payable_kopecks))]));
@@ -490,7 +482,7 @@ const selectionEntry = (row,approved,amount) => ({employee_card_id:row.employee_
 // новый код chat: одинаковый повтор после сетевой ошибки использует прежний ключ
 let pendingSelectionRequest = null;
 const submitApprovals = employees => {
-    const body = {date:approvalDate.value,employees};
+    const body = {employees};
     const signature = JSON.stringify({agreement:route.params.id,month:selectedMonthID.value,...body});
     if (!pendingSelectionRequest || pendingSelectionRequest.signature !== signature) pendingSelectionRequest = {signature,key:crypto.randomUUID()};
     return runSalaryAction('employee-approvals',{...body,request_key:pendingSelectionRequest.key},'Согласования обновлены.');
@@ -507,8 +499,8 @@ const saveTablePayment = (row, reset = false) => {
 const changeTableApproval = (row, approved) => {
     const id = row.employee_card_id;
     if (!employeeRights.value.approve_payments) return;
-    if (approved && (!approvalDate.value || paymentCents(paymentAmounts.value[id]) === null)) return;
-    const body = { date: approvalDate.value, employees: [selectionEntry(row, approved)], request_key: crypto.randomUUID() };
+    if (approved && paymentCents(paymentAmounts.value[id]) === null) return;
+    const body = { employees: [selectionEntry(row, approved)], request_key: crypto.randomUUID() };
     queueTableAction(row, 'employee-approvals', body, { approved },
         approved ? 'Выплата согласована.' : 'Согласование отменено.');
 };
@@ -698,11 +690,6 @@ onBeforeUnmount(() => {
 .salary-summary dd span { font-size: 14px; }
 .salary-progress { max-width: 160px; height: 4px; background: #dfe5ec; border-radius: 4px; }
 .salary-progress > div { height: 100%; background: var(--bs-success); border-radius: inherit; }
-.salary-help { padding: 8px 16px; color: var(--bs-secondary); }
-.salary-help summary { width: fit-content; color: var(--bs-primary); list-style: none; }
-.salary-help summary::after { content: '⌄'; margin-left: 6px; }
-.salary-help[open] summary::after { content: '⌃'; }
-.salary-help p { margin: 6px 0 0; }
 @media (max-width: 1100px) {
     .salary-commands { margin-left: 0; }
 }

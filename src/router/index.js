@@ -179,6 +179,8 @@ const routes = [
   { path: '/estimate/:id', name: 'estimate-detail', component: EstimateDetailPage, meta:{requiresAuth: true} },
 
 
+  { path: '/documents', name: 'documents', component: () => import('../components/pages/DocumentsPage.vue'), meta: { requiresAuth: true } },
+  { path: '/documents/templates', name: 'document-templates', component: () => import('../components/pages/DocumentsPage.vue'), meta: { requiresAuth: true } },
   { path: '/suppliers/detail/:id', name: 'supplier-detail', component: SupplierDetailPage, meta:{requiresAuth: true} },
   { path: '/suppliers/detail/:id/createmanager', name: 'create-manager', redirect: to => ({name:'supplier-detail', params:{id:to.params.id}, query:{...to.query,manager:'new'}}) }, // новый код chat: прежний адрес открывает форму на странице компании
   { path: '/suplers', name: 'suplers', component: SuplersPage, meta:{requiresAuth: true} },
