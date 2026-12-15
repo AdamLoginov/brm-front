@@ -5,6 +5,7 @@
     <div ref="salarySurface" :class="{ 'payments-modal': paymentsOpen }"
         :role="paymentsOpen ? 'dialog' : undefined" :aria-modal="paymentsOpen || undefined"
         :aria-labelledby="paymentsOpen ? 'payments-title' : undefined">
+      <div class="payments-scroll">
         <header v-if="paymentsOpen" class="d-flex align-items-center gap-3 mb-3">
             <h1 id="payments-title" class="h5 mb-0 fw-semibold">
                 {{ employeeRights.approve_payments ? 'Согласование зарплат' : 'Выплаты' }}
@@ -24,7 +25,7 @@
                         </option>
                     </select>
                 </div>
-                <button type="button" class="btn btn-sm btn-outline-primary" :disabled="busy || !selectedMonthID" @click="showApprovalHistory = true">
+                <button v-if="!paymentsOpen" type="button" class="btn btn-sm btn-outline-primary" :disabled="busy || !selectedMonthID" @click="showApprovalHistory = true">
                     <i class="bi bi-clock-history me-1" aria-hidden="true"></i> История согласований
                 </button>
                 <button v-if="!paymentsOpen && selectedMonth && accruals.length" ref="openButton" type="button"
@@ -182,6 +183,7 @@
         <!-- новый код chat: отдельное окно календаря и удержаний сотрудника -->
         <SalaryAccrualDetailComponent v-if="selectedAccrual && selectedMonth" :agreement-id="route.params.id" :month="calculationMonth || selectedMonth" :accrual="selectedAccrual" :approved="!!selectedAccrual.approved" :payment-amount="paymentAmounts[selectedAccrual.employee_card_id]" :busy="busy" :action-error="errorMessage" @close="selectedAccrual = null" @changed="refreshAfterPenalty"
             :rows="availableRows" @select="selectedAccrual = $event" />
+      </div>
     </div>
     </Teleport>
 </template>
@@ -581,7 +583,8 @@ const updateSalaryHeader = () => {
     salaryHeaderFrame = 0;
     if (!salaryTable.value || !salaryHeader.value) { salaryHeaderOffset.value = 0; return; }
     const rect = salaryTable.value.getBoundingClientRect();
-    salaryHeaderOffset.value = Math.max(0, Math.min(-rect.top, rect.height - salaryHeader.value.offsetHeight));
+    const scrollTopEdge = paymentsOpen.value ? salarySurface.value.getBoundingClientRect().top : 0;
+    salaryHeaderOffset.value = Math.max(0, Math.min(scrollTopEdge - rect.top, rect.height - salaryHeader.value.offsetHeight));
 };
 const scheduleSalaryHeader = () => {
     if (!salaryHeaderFrame) salaryHeaderFrame = requestAnimationFrame(updateSalaryHeader);
@@ -636,13 +639,19 @@ onBeforeUnmount(() => {
 :global(body:has(.payments-modal)) { overflow: hidden; }
 .payments-modal {
     position: fixed;
-    inset: 0;
+    inset: clamp(6px, 1vw, 16px);
+    border-radius: 14px;
+    box-shadow: 0 12px 40px rgb(0 0 0 / 18%), 0 0 0 100vmax rgb(0 0 0 / 50%);
     z-index: 1040;
+    overflow: hidden;
+    background: var(--bs-body-bg);
+    font-size: 14px;
+}
+.payments-modal > .payments-scroll {
+    height: 100%;
     overflow: auto;
     overscroll-behavior: contain;
     padding: clamp(10px, 1.5vw, 24px);
-    background: var(--bs-body-bg);
-    font-size: 14px;
 }
 /* --------- новый код chat: доступные для открытия строки начислений */
 .salary-accrual-row { cursor: pointer; }
