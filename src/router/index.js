@@ -120,6 +120,7 @@ const routes = [
       { path: '', redirect: to => ({name: 'agreement-salary-accruals', params: {id: to.params.id}}) },
       { path: 'timesheet', name: 'agreement-timesheet-detail', component: AgreementEmployee }, // новый код chat: табель внутри общей оболочки
       { path: 'accruals', name: 'agreement-salary-accruals', component: AgreementSalaryAccrualPage },
+      { path: 'accruals/:monthId(\\d+)/payments', name: 'agreement-salary-payments', component: AgreementSalaryAccrualPage },
       { path: 'advances', name: 'agreement-salary-advances', component: AgreementSalaryAdvancePage },
       { path: 'alimony', name: 'agreement-salary-alimony', component: AgreementSalaryAlimonyPage }, // новый код chat
       { path: 'debts', name: 'agreement-salary-debts', component: AgreementSalaryDebtPage }, // новый код chat

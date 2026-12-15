@@ -30,18 +30,9 @@
                     <strong class="d-block salary-payable-amount">{{ money(Math.max(0, previewPayable)) }}</strong>
                 <div v-if="previewPayable < 0" class="text-secondary small mb-2">Расчётный остаток: {{ money(previewPayable) }}</div>
                 </div>
-                <div class="salary-input-group">
-                <label for="salary-detail-payment" class="form-label">Выплата, ₽</label>
-                <MoneyInputComponent id="salary-detail-payment" v-model="editedPayment" class="form-control form-control-sm" :disabled="approved || busy || accrual.has_draft" :class="{'is-invalid': !paymentPreview}" /> <!-- новый код chat: сохранённая выплата заблокирована до сброса -->
-                <div v-if="!paymentPreview" class="text-danger small mt-1">Введите неотрицательную сумму до копеек.</div>
-                </div>
-                <div v-if="approved || employeeRights.approve_payments || differsFromCalculation || accrual.has_draft" class="salary-actions">
-                    <template v-if="!approved">
-                        <button v-if="differsFromCalculation" class="btn btn-success btn-sm" :disabled="busy || saving || !paymentPreview || accrual.has_draft" @click="emit('save-payment',{amount:editedPayment,reset:false})">{{ savedPayment ? 'Сохранено' : 'Сохранить' }}</button>
-                        <button v-if="accrual.has_draft" class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('save-payment',{amount:'',reset:true})">Сбросить к расчётной</button>
-                        <button v-if="employeeRights.approve_payments" class="btn btn-primary btn-sm" :disabled="busy || saving || !paymentPreview || !approvalDate" @click="emit('approve',editedPayment)">Согласовать</button> <!-- новый код chat: синяя кнопка -->
-                    </template>
-                    <button v-else-if="employeeRights.approve_payments" class="btn btn-outline-secondary btn-sm" :disabled="busy || saving" @click="emit('cancel-approval')">Отменить согласование</button>
+                <div class="salary-payable">
+                    <span class="salary-total-label">Выплата</span>
+                    <strong class="salary-payable-amount">{{ paymentPreview ? money(paymentPreview.amount) : '—' }}</strong>
                 </div>
               </div>
                 <div v-if="accrual.draft_reset" class="text-warning-emphasis small mt-2">Исходные данные изменились, сохранённая выплата сброшена.</div>
@@ -188,11 +179,8 @@ import api from '../../../api';
 import { canAccess } from '../../../utils/agreementAccess'; // новый код chat
 import MoneyInputComponent from '../../MoneyInputComponent.vue'; // новый код chat: общее поле денежных сумм
 import { Modal } from 'bootstrap/dist/js/bootstrap.bundle.min.js'; // новый код chat: тот же Bootstrap, что подключён в main.js
-const props = defineProps({agreementId: {type: [String, Number], required: true}, month: {type: Object, required: true}, accrual: {type: Object, required: true}, rows: {type: Array, required: true}, approved:Boolean, approvalDate:String, paymentAmount:String, busy:Boolean, actionError:String});
+const props = defineProps({agreementId: {type: [String, Number], required: true}, month: {type: Object, required: true}, accrual: {type: Object, required: true}, rows: {type: Array, required: true}, approved:Boolean, paymentAmount:String, busy:Boolean, actionError:String});
 const rowIndex = computed(() => props.rows.findIndex(row => row.employee_card_id === props.accrual.employee_card_id));
-// --------- новый код chat: параметры согласованной выплаты
-// новый код chat: локальный ввод меняет только предварительное отображение до сохранения
-const editedPayment = ref(props.paymentAmount ?? '0');
 const shiftRate = ref(''), savingRate = ref(false), rateError = ref('');
 watch(() => props.accrual, row => {
     shiftRate.value = (row.salary_rate_kopecks / 100).toFixed(2);
@@ -213,9 +201,8 @@ async function saveRate() {
 }
 // новый код chat: сумма алиментов приходит из списка незакрытых удержаний
 const previewPayable = computed(() => Number(props.accrual.payable_kopecks));
-watch(() => [props.accrual,props.paymentAmount], () => { editedPayment.value = props.paymentAmount ?? '0'; });
 const paymentPreview = computed(() => {
-    const text = String(editedPayment.value ?? '').replace(',', '.').trim();
+    const text = String(props.paymentAmount ?? '').replace(',', '.').trim();
     if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return null;
     const [whole,fraction = ''] = text.split('.');
     const cents = BigInt(whole)*100n + BigInt(fraction.padEnd(2,'0'));
@@ -225,10 +212,7 @@ const paymentPreview = computed(() => {
     return {amount:value,bonus:Math.max(0,value-base),companyDebt:Math.max(0,base-value),employeeDebt:Math.max(0,-Number(previewPayable.value))};
 });
 // --------- конец нового кода chat
-const emit = defineEmits(['close', 'select', 'changed', 'save-payment', 'approve', 'cancel-approval']);
-// --------- новый код chat: сохранение отличающейся суммы и финансовая сводка
-const differsFromCalculation = computed(() => !!paymentPreview.value && paymentPreview.value.amount !== Math.max(0,Number(previewPayable.value)));
-const savedPayment = computed(() => props.accrual.has_draft && paymentPreview.value?.amount === Number(props.accrual.payment_kopecks)); // новый код chat: сравниваем с сохранённой суммой, а не вводом в таблице
+const emit = defineEmits(['close', 'select', 'changed']);
 const financialRows = computed(() => [
     {label:'Начислено',value:props.accrual.amount_kopecks},
     {label:'Расходы',value:props.accrual.expenses_kopecks || 0},
@@ -536,22 +520,12 @@ onBeforeUnmount(() => {
 .salary-payment-panel { border: 1px solid #cddffc; border-radius: 10px; background: #f1f6ff; padding: 14px 16px; }
 .payment-approved { background: #eef9f2; border-color: #c3e6d0; }
 .payment-approved .salary-payable-amount { color: #146c43; }
-#salary-detail-payment:disabled { cursor: default; caret-color: transparent; } /* новый код chat: заблокированная выплата без курсора ввода */
-.salary-payment-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(170px, .85fr) auto; align-items: center; gap: 6px 20px; }
-.salary-payable, .salary-input-group { display: grid; grid-row: 1 / span 3; grid-template-rows: subgrid; align-items: center; align-self: stretch; }
+.salary-payment-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 20px; }
+.salary-payable { display: grid; grid-row: 1 / span 3; grid-template-rows: subgrid; align-items: center; align-self: stretch; }
 .salary-payable { overflow-wrap: anywhere; }
-.salary-total-label, .salary-input-group .form-label { font-size: 12px; font-weight: 600; color: #41536c; margin: 0; }
+.salary-total-label { font-size: 12px; font-weight: 600; color: #41536c; margin: 0; }
 .salary-payable-amount { font-size: 26px; font-weight: 600; line-height: 1.25; color: #084298; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.salary-input-group { min-width: 0; }
-.salary-input-group :deep(input) { font-size: 15px; min-height: 38px; border-radius: 7px; font-variant-numeric: tabular-nums; }
-.salary-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; max-width: 310px; }
-.salary-actions:empty { display: none; }
-.salary-actions { grid-area: 2 / 3; }
-@media (max-width: 900px) {
-    .salary-payment-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .salary-actions { grid-area: 4 / 1 / auto / -1; max-width: none; justify-content: flex-start; }
-}
-.salary-actions .btn, .salary-footer .btn { font-size: 13px; border-radius: 7px; padding: 6px 12px; }
+.salary-footer .btn { font-size: 13px; border-radius: 7px; padding: 6px 12px; }
 .calendar-heading { font-weight: 600; color: #344054; }
 .salary-record-panel { margin-top: 14px; }
 .salary-record-heading { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 6px; }

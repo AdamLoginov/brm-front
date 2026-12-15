@@ -27,7 +27,8 @@ import { useRoute } from 'vue-router';
 import { navigationGroups, selectedWorkOrderBookKey } from './agreementNavigation';
 
 const route = useRoute();
-const section = computed(() => visibleGroups(navigationGroups,route.params.id).find(group => group.items.some(item => item.route === route.name)));
+const activeTab = computed(() => route.name === 'agreement-salary-payments' ? 'agreement-salary-accruals' : route.name);
+const section = computed(() => visibleGroups(navigationGroups,route.params.id).find(group => group.items.some(item => item.route === activeTab.value)));
 const selectedBookId = ref(null);
 provide(selectedWorkOrderBookKey, selectedBookId);
 watch([() => route.params.id, () => route.params.bookId], ([id, bookId], [previousId]) => {

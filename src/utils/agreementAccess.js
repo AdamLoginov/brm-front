@@ -10,6 +10,7 @@ export const routeSections = {
  'agreement-work-order-positions':'work-positions', 'agreement-warehouse':'warehouse',
  'agreement-documents':'documents','agreement-transfer':'documents','agreement-completed-act':'documents','agreement-statement':'documents',
  'agreement-contacts':'contacts','agreement-timesheet-detail':'timesheet','agreement-employee-append':'timesheet',
+ 'agreement-salary-payments':'accruals',
  'agreement-daily-allowance':'daily-allowance','agreement-salary-accruals':'accruals',
  'agreement-salary-advances':'advances','agreement-employee-advance':'advances','agreement-salary-alimony':'alimony',
  'agreement-salary-bonuses':'bonuses','agreement-salary-penalties':'penalties','agreement-salary-debts':'debts',

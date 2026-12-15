@@ -1,11 +1,21 @@
 <!-- --------- новый код chat: страница начислений договора -->
 <template>
     <!-- новый код chat: навигация и общий контейнер перенесены в AgreementSalaryPage -->
-    <div>
+    <Teleport to="body" :disabled="!paymentsOpen">
+    <div ref="salarySurface" :class="{ 'payments-modal': paymentsOpen }"
+        :role="paymentsOpen ? 'dialog' : undefined" :aria-modal="paymentsOpen || undefined"
+        :aria-labelledby="paymentsOpen ? 'payments-title' : undefined">
+        <header v-if="paymentsOpen" class="d-flex align-items-center gap-3 mb-3">
+            <h1 id="payments-title" class="h5 mb-0 fw-semibold">
+                {{ employeeRights.approve_payments ? 'Согласование зарплат' : 'Выплаты' }}
+                <span v-if="selectedMonth" class="text-secondary fw-normal"> · {{ monthLabel(selectedMonth) }} · №{{ selectedMonth.ID }}</span>
+            </h1>
+            <button ref="closeButton" type="button" class="btn-close ms-auto" aria-label="Закрыть" @click="closePayments"></button>
+        </header>
 
         <section class="salary-panel border rounded-3 bg-white mb-3" aria-label="Начисления за месяц">
             <div class="salary-toolbar">
-                <div class="salary-period">
+                <div v-if="!paymentsOpen" class="salary-period">
                     <label for="salary-timesheet" class="form-label"><i class="bi bi-calendar3 text-primary me-2" aria-hidden="true"></i>Месячный табель</label>
                     <select id="salary-timesheet" v-model="selectedMonthID" class="form-select form-select-sm" :disabled="busy || !months.length" @change="getAccrualsHandler">
                         <option :value="null" disabled>Выберите табель</option>
@@ -17,7 +27,11 @@
                 <button type="button" class="btn btn-sm btn-outline-primary" :disabled="busy || !selectedMonthID" @click="showApprovalHistory = true">
                     <i class="bi bi-clock-history me-1" aria-hidden="true"></i> История согласований
                 </button>
-                <div v-if="accruals.length" class="salary-commands">
+                <button v-if="!paymentsOpen && selectedMonth && accruals.length" ref="openButton" type="button"
+                    class="btn btn-primary btn-sm ms-auto" aria-haspopup="dialog" @click="paymentsOpen = true">
+                    <i class="bi bi-check2-circle me-1" aria-hidden="true"></i>{{ employeeRights.approve_payments ? 'Согласовать зарплаты' : 'Выплаты' }}
+                </button>
+                <div v-if="paymentsOpen && accruals.length" class="salary-commands">
                     <div v-if="employeeRights.approve_payments"><label for="salary-approval-date" class="form-label">Дата согласования</label><input id="salary-approval-date" v-model="approvalDate" type="date" class="form-control form-control-sm" :disabled="busy"></div>
                     <button v-if="employeeRights.approve_payments && !selectionMode" class="btn btn-primary btn-sm" :disabled="busy" @click="startApprovalSelection">Изменить согласования</button>
                     <!-- новый код chat: общий сброс сохранений несогласованных сотрудников -->
@@ -84,7 +98,7 @@
                         <th scope="col" class="text-end">Алименты</th> <!-- новый код chat: справочная колонка -->
                         <th scope="col" class="text-end" title="Долг компании">Долг К.</th><th scope="col" class="text-end" title="Долг сотрудника">Долг С.</th> <!-- новый код chat: сокращённые заголовки долгов -->
                         <th scope="col" class="text-end">Премии</th> <!-- новый код chat -->
-                        <th scope="col" class="text-end">Итого</th><th scope="col" class="salary-payment-heading">Выплата, ₽</th> <!-- новый код chat: компактная колонка выплаты -->
+                        <th scope="col" class="text-end">Итого</th><th v-if="paymentsOpen" scope="col" class="salary-payment-heading">Выплата, ₽</th> <!-- новый код chat: компактная колонка выплаты -->
                         <!-- новый код chat: колонка даты расчёта удалена -->
                     </tr>
                 </thead>
@@ -111,7 +125,7 @@
                         <!-- --------- конец нового кода chat -->
                         <td class="text-end text-nowrap fw-semibold" :class="{'text-danger': accrual.payable_kopecks < 0}">{{ formatMoney(accrual.payable_kopecks) }}</td>
                         <!-- новый код chat: ввод выплаты в таблице, без открытия окна при работе с полем -->
-                        <td class="text-end text-nowrap salary-payment-cell" @click.stop @keydown.stop>
+                        <td v-if="paymentsOpen" class="text-end text-nowrap salary-payment-cell" @click.stop @keydown.stop>
                             <!-- новый код chat: сохранённая выплата заблокирована до сброса -->
                             <div class="salary-payment-group" :class="{ 'is-saved': accrual.has_draft && !accrual.approved, 'is-approved': accrual.approved }">
                                 <MoneyInputComponent v-model="paymentAmounts[accrual.employee_card_id]" class="form-control salary-payment text-end" :class="{'is-invalid': paymentCents(paymentAmounts[accrual.employee_card_id]) === null}" :disabled="busy || accrual.approved || accrual.has_draft" :aria-label="`Выплата: ${accrual.employee_name}`" />
@@ -153,26 +167,27 @@
                         <td class="text-end text-nowrap fw-bold">{{ formatMoney(totalAlimonyKopecks) }}</td> <!-- новый код chat: итог алиментов -->
                         <td class="text-end">{{ formatMoney(totalCompanyDebtKopecks) }}</td><td class="text-end">{{ formatMoney(totalEmployeeDebtKopecks) }}</td> <!-- новый код chat -->
                         <td class="text-end text-nowrap fw-bold">{{ formatMoney(totalBonusesKopecks) }}</td> <!-- новый код chat -->
-                        <td class="text-end text-nowrap fw-bold" :class="{'text-danger': totalPayableKopecks < 0}">{{ formatMoney(totalPayableKopecks) }}</td><td class="text-end fw-bold">{{ paymentTotal.valid ? formatMoney(paymentTotal.amount) : 'Проверьте суммы' }}</td> <!-- новый код chat -->
+                        <td class="text-end text-nowrap fw-bold" :class="{'text-danger': totalPayableKopecks < 0}">{{ formatMoney(totalPayableKopecks) }}</td><td v-if="paymentsOpen" class="text-end fw-bold">{{ paymentTotal.valid ? formatMoney(paymentTotal.amount) : 'Проверьте суммы' }}</td> <!-- новый код chat -->
                     </tr>
                 </tfoot>
             </table>
         </div>
         <!-- --------- конец нового кода chat -->
         <!-- новый код chat: история согласований отдельным модальным окном -->
-        <SalaryApprovalHistoryComponent v-if="showApprovalHistory && selectedMonth" :agreement-id="route.params.id" :month-id="selectedMonthID" :month-label="monthLabel(selectedMonth)" @close="showApprovalHistory = false" @updated="applyHistoryResponse" />
+        <SalaryApprovalHistoryComponent v-if="showApprovalHistory && selectedMonth" :allow-cancel="paymentsOpen" :agreement-id="route.params.id" :month-id="selectedMonthID" :month-label="monthLabel(selectedMonth)" @close="showApprovalHistory = false" @updated="applyHistoryResponse" />
         <!-- новый код chat: отдельное окно календаря и удержаний сотрудника -->
-        <SalaryAccrualDetailComponent v-if="selectedAccrual && selectedMonth" :agreement-id="route.params.id" :month="calculationMonth || selectedMonth" :accrual="selectedAccrual" :approved="!!selectedAccrual.approved" :approval-date="selectedAccrual.approval_date || approvalDate" :payment-amount="paymentAmounts[selectedAccrual.employee_card_id]" :busy="busy" :action-error="errorMessage" @close="selectedAccrual = null" @changed="refreshAfterPenalty" @save-payment="savePayment" @approve="approveEmployee" @cancel-approval="cancelEmployee"
+        <SalaryAccrualDetailComponent v-if="selectedAccrual && selectedMonth" :agreement-id="route.params.id" :month="calculationMonth || selectedMonth" :accrual="selectedAccrual" :approved="!!selectedAccrual.approved" :payment-amount="paymentAmounts[selectedAccrual.employee_card_id]" :busy="busy" :action-error="errorMessage" @close="selectedAccrual = null" @changed="refreshAfterPenalty"
             :rows="availableRows" @select="selectedAccrual = $event" />
     </div>
+    </Teleport>
 </template>
 <!-- --------- конец нового кода chat -->
 
 <script setup>
 // --------- новый код chat: автоматический пересчёт при открытии и выборе табеля
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'; // новый код chat: закрепление шапки
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'; // новый код chat: закрепление шапки
 import MoneyInputComponent from '../../MoneyInputComponent.vue'; // новый код chat: общее денежное поле
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import api from '../../../api';
 import { employeeRights } from '../../../utils/agreementAccess';
 import { rememberSalaryMonth, restoreSalaryMonth } from '../../../utils/salaryMonthStorage'; // новый код chat: отдельный выбранный месяц начислений
@@ -208,6 +223,26 @@ const vPaymentTooltip = {mounted:updatePaymentTooltip, updated:updatePaymentTool
 // --------- конец нового кода chat
 
 const route = useRoute();
+const router = useRouter();
+const paymentsOpen = ref(false);
+const salarySurface = ref(null), openButton = ref(null), closeButton = ref(null);
+
+function closePayments() {
+    for (const button of paymentMenuButtons) Dropdown.getInstance(button)?.hide();
+    selectionMode.value = false;
+    paymentsOpen.value = false;
+    if (route.name === 'agreement-salary-payments') {
+        router.replace({ name: 'agreement-salary-accruals', params: { id: route.params.id } });
+    }
+}
+function handlePaymentEscape(event) {
+    if (event.key !== 'Escape' || event.defaultPrevented || selectedAccrual.value || showApprovalHistory.value) return;
+    if (salarySurface.value?.querySelector('.dropdown-menu.show')) {
+        for (const button of paymentMenuButtons) Dropdown.getInstance(button)?.hide();
+        return;
+    }
+    closePayments();
+}
 const months = ref([]);
 const selectedMonthID = ref(null);
 const calculationMonth = ref(null); // новый код chat: календарный месяц снимка
@@ -396,6 +431,8 @@ const refreshAfterPenalty = async() => {
 
 const getMonthsHandler = async() => {
     const version = ++requestVersion;
+    selectedAccrual.value = null;
+    showApprovalHistory.value = false;
     months.value = [];
     selectedMonthID.value = null;
     clearAccruals();
@@ -407,7 +444,16 @@ const getMonthsHandler = async() => {
         const res = await api.get(`/agreements/${route.params.id}/timesheetmonth`);
         if (version !== requestVersion) return;
         months.value = (res.data || []).sort((a, b) => b.year - a.year || b.month - a.month || b.ID - a.ID);
-        selectedMonthID.value = restoreSalaryMonth(route.params.id, 'accruals', months.value); // новый код chat: восстановление месяца начислений
+        if (route.name === 'agreement-salary-payments') {
+            const month = months.value.find(item => String(item.ID) === route.params.monthId);
+            if (!month) {
+                errorMessage.value = 'Табель не найден в этом договоре.';
+                return;
+            }
+            selectedMonthID.value = month.ID;
+        } else {
+            selectedMonthID.value = restoreSalaryMonth(route.params.id, 'accruals', months.value);
+        }
         loading.value = false;
         if (selectedMonthID.value) await getAccrualsHandler();
     } catch (err) {
@@ -431,19 +477,6 @@ const runSalaryAction = async(path,body,message) => {
     } catch (err) { if (version === requestVersion) errorMessage.value = requestError(err); }
     finally { actionPending.value = false; } // новый код chat: возвращаем доступность действий
 };
-const savePayment = async({amount,reset}, row = selectedAccrual.value) => { // новый код chat: общая функция таблицы и окна
-    if (!row || busy.value || row.approved || (reset ? !row.has_draft : row.has_draft || paymentCents(amount) === null)) return; // новый код chat: изменение сохранённой выплаты только после сброса
-    // новый код chat: сохранение одной строки не стирает ввод в остальных строках
-    const context = `${route.params.id}/${selectedMonthID.value}`;
-    const pending = accruals.value.filter(item => item.employee_card_id !== row.employee_card_id && !item.approved)
-        .map(item => ({id:item.employee_card_id,revision:item.revision,amount:paymentAmounts.value[item.employee_card_id]}));
-    await runSalaryAction('payment-draft',{employee_card_id:row.employee_card_id,revision:row.revision,amount,reset},reset ? 'Выплата возвращена к расчётной сумме.' : 'Выплата сохранена.');
-    if (context !== `${route.params.id}/${selectedMonthID.value}`) return;
-    for (const item of pending) {
-        const current = accruals.value.find(value => value.employee_card_id === item.id);
-        if (current && !current.approved && current.revision === item.revision) paymentAmounts.value[item.id] = item.amount;
-    }
-};
 const selectionEntry = (row,approved,amount) => ({employee_card_id:row.employee_card_id,approved,approval_id:row.approval_id || 0,revision:row.revision || '',amount:amount ?? paymentAmounts.value[row.employee_card_id]});
 // новый код chat: одинаковый повтор после сетевой ошибки использует прежний ключ
 let pendingSelectionRequest = null;
@@ -453,7 +486,6 @@ const submitApprovals = employees => {
     if (!pendingSelectionRequest || pendingSelectionRequest.signature !== signature) pendingSelectionRequest = {signature,key:crypto.randomUUID()};
     return runSalaryAction('employee-approvals',{...body,request_key:pendingSelectionRequest.key},'Согласования обновлены.');
 };
-const approveEmployee = amount => selectedAccrual.value && submitApprovals([selectionEntry(selectedAccrual.value,true,amount)]);
 // Сервер возвращает весь табель. Обновляем только сотрудника из запроса.
 let actionOrder = 0;
 const saveTablePayment = (row, reset = false) => {
@@ -499,7 +531,6 @@ const queueTableAction = (row, path, body, changes, message) => {
     });
 };
 const approveTableEmployee = row => changeTableApproval(row, true);
-const cancelEmployee = () => selectedAccrual.value && submitApprovals([selectionEntry(selectedAccrual.value,false)]);
 // новый код chat: отмена из истории обновляет таблицу без перезагрузки
 const applyHistoryResponse = data => {
     applyResponse(data);
@@ -516,7 +547,11 @@ const resetAllPaymentDrafts = () => {
 const cancelTableEmployee = row => changeTableApproval(row, false);
 const applySelectedApprovals = () => submitApprovals(accruals.value.map(row => selectionEntry(row,!!approvalSelection.value[row.employee_card_id])));
 // --------- конец нового кода chat
-watch(() => route.params.id, getMonthsHandler, {immediate: true});
+// Старые ссылки открывают окно поверх начислений выбранного табеля.
+watch([() => route.params.id, () => route.params.monthId], () => {
+    paymentsOpen.value = route.name === 'agreement-salary-payments';
+    getMonthsHandler();
+}, { immediate: true });
 // --------- новый код chat: закрепление заголовков с сохранением горизонтальной прокрутки
 const salaryTable = ref(null), salaryHeader = ref(null), salaryHeaderOffset = ref(0);
 // Индекс ячейки учитывает дополнительную колонку выбора согласований.
@@ -550,6 +585,23 @@ watch([salaryTable, salaryHeader], () => {
     if (salaryHeader.value) salaryHeaderObserver?.observe(salaryHeader.value);
     scheduleSalaryHeader();
 }, {flush:'post'});
+watch(paymentsOpen, (open, previous, onCleanup) => {
+    if (open) {
+        const app = document.getElementById('app');
+        const wasInert = app?.inert;
+        if (app) app.inert = true;
+        document.addEventListener('keydown', handlePaymentEscape);
+        onCleanup(() => {
+            if (app) app.inert = wasInert;
+            document.removeEventListener('keydown', handlePaymentEscape);
+        });
+    }
+    nextTick(() => {
+        if (open) closeButton.value?.focus({ preventScroll: true });
+        else if (previous) openButton.value?.focus({ preventScroll: true });
+        scheduleSalaryHeader();
+    });
+}, { immediate: true, flush: 'post' });
 onMounted(() => {
     document.addEventListener('click', closePaymentMenusOutside, true); // новый код chat
     window.addEventListener('scroll', scheduleSalaryHeader, {capture:true, passive:true});
@@ -574,6 +626,17 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+:global(body:has(.payments-modal)) { overflow: hidden; }
+.payments-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1040;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: clamp(10px, 1.5vw, 24px);
+    background: var(--bs-body-bg);
+    font-size: 14px;
+}
 /* --------- новый код chat: доступные для открытия строки начислений */
 .salary-accrual-row { cursor: pointer; }
 .salary-row-move { transition: transform .42s cubic-bezier(.22,.75,.3,1); }
