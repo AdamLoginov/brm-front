@@ -722,6 +722,7 @@ const bookIndicators=computed(()=>{
     const groups=new Map();
     for(const shift of periodShifts.value){
         for(const task of shift.tasks||[]){
+            if(task.accounted)continue; // «Не учтён» исключает запись из всех маркеров.
             const key=taskSelection(task,shift);
             if(!groups.has(key))groups.set(key,new Set());
             const flags=groups.get(key);
@@ -997,8 +998,8 @@ onBeforeUnmount(()=>version++);
 .book-dots{position:absolute;right:-2px;top:-2px;display:flex;gap:2px}
 .book-dots>span{width:5px;height:5px;border-radius:50%;box-shadow:0 0 0 1px white}
 .book-dots .pending{background:#dc3545}
-.book-dots .hours{background:#8034cf}
-.book-dots .volume{background:#ffc107}
+.book-dots .hours{background:#ffc107}
+.book-dots .volume{background:#8034cf}
 .form-label{font-weight:500;}
 .table th,.table td{padding:8px 10px;}
 .table th{font-weight:600;white-space:nowrap;}
