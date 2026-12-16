@@ -5,15 +5,15 @@
             <button class="btn btn-outline-primary btn-sm" @click="edit()">+ Добавить работу</button>
         </div>
         <p v-if="error && !draft" class="text-danger">{{ error }}</p>
-        <input v-model="query" type="search" class="form-control form-control-sm mb-2" placeholder="Поиск по названию или позиции">
-        <WorkLabelFilters v-slot="{items:filtered}" :labels="items" :query="query" @clear="query=''">
+        <WorkLabelFilters v-slot="{items:filtered}" :labels="items" v-model:query="query">
         <div class="table-responsive">
             <table class="table table-sm table-hover align-middle">
-                <thead class="table-light"><tr><th>Наименование</th><th>Ед.</th><th class="text-end text-nowrap" title="Сумма часов / суммарный объём">Среднее, чел.-ч/ед.</th><th>Где используется</th><th></th></tr></thead>
+                <thead class="table-light"><tr><th>Наименование</th><th class="text-end text-nowrap" title="Сумма часов / суммарный объём">Чел-час</th><th>Ед.</th><th>Где используется</th><th></th></tr></thead>
                 <tbody>
                     <tr v-for="l in filtered" :key="l.ID">
-                        <td>{{ l.Name }}</td><td>{{ units.find(u=>u.ID===l.UnitID)?.name||'—' }}</td>
+                        <td>{{ l.Name }}</td>
                         <td class="text-end">{{ l.average }}</td>
+                        <td>{{ units.find(u=>u.ID===l.UnitID)?.name||'—' }}</td>
                         <td>{{ l.Positions||'—' }}</td>
                         <td><button class="btn btn-sm btn-outline-primary" @click="edit(l)">Изменить</button></td>
                     </tr>
