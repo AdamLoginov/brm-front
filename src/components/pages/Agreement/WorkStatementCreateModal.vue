@@ -74,7 +74,7 @@ watch(bookID,async(id,_,onCleanup)=>{
 const groups=computed(()=>{
     const groups=new Map();
     for(const shift of book.value?.shifts || [])for(const task of shift.tasks || []){
-        if(task.accounted)continue;
+        if(task.accounted || !task.label_id)continue;
         const kind=task.position_id?'position':task.block_id?'block':'shop';
         const id=task.position_id || task.block_id || shift.workshop_id;
         const key=kind+'-'+id;
@@ -86,7 +86,7 @@ const groups=computed(()=>{
             groups.set(key,{key,kind,id,label,works:new Set(),materials:new Set()});
         }
         const g=groups.get(key);
-        const work=JSON.stringify([task.name.trim().replace(/\s+/g,' ').toLowerCase(),task.unit_id]);
+        const work=JSON.stringify([task.report_name.trim().replace(/\s+/g,' ').toLowerCase(),task.report_unit]);
         g.works.add(work);
         for(const m of task.materials || [])g.materials.add(work+':'+m.material_id);
     }

@@ -6,10 +6,11 @@ export const navigationGroups = [
         title: 'Работы и склад',
         items: [
             {label: 'Книга наряд-заданий', route: 'agreement-work-orders', icon: 'bi-journal-text'},
-            {label: 'Табель по книге', route: 'agreement-work-order-timesheet', icon: 'bi-calendar3', monthlyReport: true},
-            {label: 'Ведомости объёмов', route: 'agreement-work-order-positions', icon: 'bi-file-earmark-spreadsheet', monthlyReport: true},
-            {label: 'Склад', route: 'agreement-warehouse', icon: 'bi-box-seam'},
+            {label: 'Работы', route: 'agreement-work-order-positions', icon: 'bi-file-earmark-spreadsheet', monthlyReport: true},
+            {label: 'Перечень работ', route: 'agreement-work-list', icon: 'bi-list-check'},
             {label: 'Документы', route: 'agreement-documents', icon: 'bi-folder2-open'}, // новый код chat
+            {label: 'Склад', route: 'agreement-warehouse', icon: 'bi-box-seam'},
+            {label: 'Табель по книге', route: 'agreement-work-order-timesheet', icon: 'bi-calendar3', monthlyReport: true},
             {label: 'План работ', route: 'agreement-work-plan', icon:'bi-bar-chart-steps'},
         ],
     },
