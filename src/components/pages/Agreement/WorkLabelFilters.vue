@@ -61,9 +61,10 @@ const positionSelection=computed({
 const format=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
 // Сначала складываем сотые часа и тысячные объёма, затем округляем отношение.
 function totals(places){
-    const sum={entries:0,hours:0,volume:0,known:0};
+    const sum={entries:0,excluded:0,hours:0,volume:0,known:0};
     for(const p of places){
         sum.entries+=p.Entries;
+        sum.excluded+=p.Excluded||0;
         sum.hours+=p.Hours;
         sum.volume+=p.Volume;
         sum.known+=p.KnownHours;
@@ -78,7 +79,7 @@ function monthly(places){
         if(!months.has(key))months.set(key,[]);
         months.get(key).push(p);
     }
-    return [...months].sort(([a],[b])=>b-a).map(([key,rows])=>({key,...totals(rows)}));
+    return [...months].sort(([a],[b])=>b-a).map(([key,rows])=>({key,places:rows,...totals(rows)}));
 }
 const filtered=computed(()=>{
     const result=[],q=props.query.trim().toLowerCase();
