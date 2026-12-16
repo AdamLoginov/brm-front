@@ -93,7 +93,7 @@
                     <h3 class="fs-6 mb-0">Книга наряд-заданий</h3>
                     <span class="text-secondary">Нераспределённых записей: {{ available.length }}</span>
                 </div>
-                <WorkOrderDialog v-if="draft" class="position-dialog" title="Создать работу" :busy="savingLabel" @close="draft=null">
+                <WorkOrderDialog v-if="draft" class="position-dialog" :title="selectedGroup?'Изменить наименование работы':'Создать работу'" :busy="savingLabel||taskBusy" @close="closeLabel">
                     <section class="work-section border rounded-3 mb-3">
                         <h3 class="work-caption"><i class="bi bi-pencil-square text-primary"></i>Данные работы</h3>
                         <div class="px-3 pt-3 pb-2">
@@ -102,7 +102,7 @@
                                     <MultiSelect v-model="labelSelection" class="label-picker" plain-selection :multiple="false"
                                         :options="labelOptions(items)" value-key="ID" label-key="title"
                                         search-placeholder="Поиск по позиции, блоку, цеху, названию или единице" />
-                                    <WorkLabelSuggestions v-if="!selectedLabel" :items="items" :rows="chosen"
+                                    <WorkLabelSuggestions v-if="!selectedLabel" :items="items" :rows="labelRows"
                                         :period="book.year*100+book.month" :location="positionID" :unit-name="unitName"
                                         @pick="labelSelection=[$event]" />
                                 </WorkLabelFilters>
@@ -117,10 +117,10 @@
                     </section>
                     <section class="work-section border rounded-3">
                         <h3 class="work-caption"><i class="bi bi-list-check text-primary"></i>Выбранные записи книги
-                            <span class="badge rounded-pill bg-primary-subtle text-primary">{{ chosen.length }}</span>
+                            <span class="badge rounded-pill bg-primary-subtle text-primary">{{ labelRows.length }}</span>
                         </h3>
                         <ul class="list-unstyled mb-0 px-3">
-                            <li v-for="r in chosen" :key="r.task.ID" class="source-entry">
+                            <li v-for="r in labelRows" :key="r.task.ID" class="source-entry">
                                 <span class="text-secondary">{{ dateLabel(r.date) }}</span>
                                 <span class="source-title">{{ r.task.name }}</span>
                                 <span class="text-end fw-semibold">{{ workQuantity(r.task) ? quantityDisplay(workQuantity(r.task),3) + (r.task.unit_id ? ' '+unitName(r.task.unit_id) : '') : '—' }}</span>
@@ -128,7 +128,10 @@
                         </ul>
                     </section>
                     <p v-if="labelError" class="text-danger">{{ labelError }}</p>
-                    <template #footer><button class="btn btn-primary btn-sm" :disabled="savingLabel || !draft.Name" @click="assignLabel">Сохранить</button></template>
+                    <template #footer>
+                        <button v-if="selectedGroup" class="btn btn-outline-secondary btn-sm" :disabled="taskBusy" @click="closeLabel">Отмена</button>
+                        <button class="btn btn-primary btn-sm" :disabled="savingLabel || taskBusy || !draft.Name.trim()" @click="assignLabel">Сохранить</button>
+                    </template>
                 </WorkOrderDialog>
                 <div class="border rounded-3 overflow-hidden bg-white mb-3">
                     <div class="selection-panel" :class="{'is-open':chosen.length}" :inert="!chosen.length">
@@ -214,7 +217,7 @@
             </template>
         </WorkOrderDialog>
         <!-- новый код chat: расшифровка суммы с исходными датами и сменами -->
-        <WorkOrderDialog v-if="selectedGroup" class="position-dialog" :wide="!!selectedGroup.assigned" :headerless="!selectedGroup.assigned"
+        <WorkOrderDialog v-if="selectedGroup && !draft" class="position-dialog" :wide="!!selectedGroup.assigned" :headerless="!selectedGroup.assigned"
             :title="selectedGroup.assigned ? selectedGroup.name : 'Изменить работу'"
             :subtitle="selectedGroup.assigned ? selectionTitle+' · '+monthLabel : ''"
             icon="bi-layers" :busy="taskBusy" @close="closeTaskDialog">
@@ -239,6 +242,7 @@
             </section>
             <!-- новый код chat: поля применяются только к записям открытой группы -->
             <div v-if="selectedGroup.assigned && !editingRow && !groupEdit && !distributing && !materialForm" class="group-tools mb-3">
+                <button type="button" class="btn btn-sm btn-outline-primary" :disabled="taskBusy||savingLabel" @click="startLabel"><i class="bi bi-pencil-square"></i>Изменить наименование</button>
                 <button type="button" class="btn btn-sm btn-primary" :disabled="taskBusy" @click="startGroupEdit"><i class="bi bi-pencil"></i>Изменить группу</button>
                 <button type="button" class="btn btn-sm btn-outline-primary" :disabled="taskBusy" @click="distributing=true;taskError=''"><i class="bi bi-distribute-horizontal"></i>Распределить итог</button>
                 <button type="button" class="btn btn-sm btn-outline-primary" :disabled="taskBusy" @click="materialForm={id:0,total:''};taskError=''"><i class="bi bi-box-seam"></i>Распределить материал</button>
@@ -276,7 +280,7 @@
                 <h3 class="record-caption"><i class="bi bi-journal-text"></i>Записи книги <span>{{ selectedGroup.rows.length }}</span></h3>
                 <table class="table table-sm align-middle mb-0 record-table">
                     <thead><tr><th>Дата и смена</th><th>Наименование работы</th><th class="text-end">Объём</th><th class="text-end">Чел.-ч</th><th>Материалы</th><th class="text-center">Действия</th></tr></thead>
-                    <tbody>
+                    <TransitionGroup tag="tbody" name="detach-row">
                         <tr v-for="row in selectedGroup.rows" :key="row.task.ID" :class="{'table-primary':editingRow?.task.ID===row.task.ID}">
                             <td class="record-date">{{ dateLabel(row.date) }} <span class="text-secondary">Смена {{ row.shift.number }}</span></td>
                             <td class="record-name"><RouterLink :to="bookTaskLink(row)" title="Открыть в книге наряд-заданий">{{ row.task.name }}</RouterLink></td>
@@ -300,7 +304,7 @@
                                 </div>
                             </td>
                         </tr>
-                    </tbody>
+                    </TransitionGroup>
                 </table>
                 <div class="record-total">
                     <strong>Итого</strong>
@@ -371,13 +375,16 @@ async function saveGroup(){
         changes.name=groupEdit.value.name.trim();
         changes.unit_id=groupEdit.value.unitID;
     }
+    if(locationChanged.value){
+        changes.location={block_id:groupEdit.value.blockID,position_id:groupEdit.value.positionID};
+    }
+    await persistGroup(group,changes);
+}
+async function persistGroup(group,changes){
     const rows=group.rows.map(({task,shift})=>({id:task.ID,shift_id:shift.ID,version:shift.version}));
     taskBusy.value=true;taskError.value='';
     try {
         const payload={rows,...changes};
-        if(locationChanged.value){
-            payload.location={block_id:groupEdit.value.blockID,position_id:groupEdit.value.positionID};
-        }
         await api.patch(`/agreements/${route.params.id}/work-orders/books/${route.params.bookId}/task-group`,payload);
         if(selectedGroup.value!==group)return;
         const {data}=await api.get(`/agreements/${route.params.id}/work-orders/books/${route.params.bookId}`);
@@ -386,7 +393,11 @@ async function saveGroup(){
         if(payload.location)positionID.value=taskSelection(payload.location,group.rows[0].shift);
         groupEdit.value=null;
         selectedGroup.value=groupedRows.value.find(item=>item.rows.some(row=>row.task.ID===rows[0].id))||null;
-    }catch(e){taskError.value=workError(e);}finally{taskBusy.value=false;}
+        if(draft.value)closeLabel();
+    }catch(e){
+        if(draft.value)labelError.value=workError(e);
+        else taskError.value=workError(e);
+    }finally{taskBusy.value=false;}
 }
 // Для распределения используем объём группы, в расшифровке оставляем оригинал книги.
 const distributionRows=computed(()=>(selectedGroup.value?.rows||[]).map(row=>
@@ -403,7 +414,7 @@ async function detachRows(rows){
     taskBusy.value=true;
     labelError.value='';
     try{
-        await saveLabel({Detach:true,Tasks:rows.map(r=>r.task.ID)});
+        await saveLabel({Detach:true,Tasks:rows.map(r=>r.task.ID)},selectedGroup.value);
         taskError.value=labelError.value;
     }finally{taskBusy.value=false;}
 }
@@ -740,20 +751,24 @@ const bookIndicators=computed(()=>{
 });
 const picked=ref([]),draft=ref(null),volume=ref(''),labelError=ref(''),savingLabel=ref(false);
 const chosen=computed(()=>available.value.filter(r=>picked.value.includes(r.task.ID)));
-const mixed=computed(()=>chosen.value.some(r=>r.task.unit_id!==draft.value?.UnitID));
+// Редактор общей работы не меняет отметки в списке нераспределённых записей.
+const labelRows=computed(()=>selectedGroup.value?.rows??chosen.value);
+const mixed=computed(()=>labelRows.value.some(r=>r.task.unit_id!==draft.value?.UnitID));
 // Суммируем в тысячных. Автоматический итог сохраняет объёмы по датам книги.
-const bookVolume=computed(()=>chosen.value.reduce((sum,{task})=>
+const bookVolume=computed(()=>labelRows.value.reduce((sum,{task})=>
     task.unit_id===draft.value?.UnitID ? sum+workQuantity(task) : sum,0));
 const manualVolume=computed(()=>volume.value!=='' && Number(volume.value)!==bookVolume.value/1000);
 function fillBookVolume(){
-    volume.value=bookVolume.value ? bookVolume.value/1000 : '';
+    const group=selectedGroup.value;
+    const total=group && draft.value?.UnitID===group.unitID ? group.quantity : bookVolume.value;
+    volume.value=total ? total/1000 : '';
 }
 watch(()=>draft.value?.UnitID,fillBookVolume);
 watch([positionID,book,dateFrom,dateTo],()=>{picked.value=[];draft.value=null;labelError.value='';});
 // Перечень задаёт только название и единицу новой самостоятельной работы.
 const labels=ref([]),selectedLabel=ref(0);
 function labelOptions(items){
-    return [{ID:0,title:'Новое наименование'},...items.map(l=>{
+    return [{ID:0,title:selectedGroup.value?.name||'Новое наименование'},...items.map(l=>{
         // Место выполнения показываем только в списке, без названия оборудования.
         const place=l.Places?.[0];
         const prefix=place?.Position?.split(' · ')[0].trim()||place?.Block||place?.Shop;
@@ -765,20 +780,24 @@ const labelSelection=computed({
     get:()=>[selectedLabel.value],
     set:ids=>{
         const label=labels.value.find(l=>l.rowKey===ids[0]);
-        const task=chosen.value[0].task;
+        const task=labelRows.value[0].task;
         selectedLabel.value=label?.rowKey||0;
-        draft.value.Name=label?.Name??task.name;
-        draft.value.UnitID=label?.UnitID??task.unit_id;
-        fillBookVolume();
+        draft.value.Name=label?.Name??selectedGroup.value?.name??task.name;
+        draft.value.UnitID=label?.UnitID??selectedGroup.value?.unitID??task.unit_id;
+        if(!selectedGroup.value)fillBookVolume();
     }
 });
+function closeLabel(){
+    draft.value=null;
+    labelError.value='';
+}
 async function startLabel(){
-    if(!chosen.value.length)return;
+    if(!labelRows.value.length)return;
     labelError.value='';
     labels.value=[];
     selectedLabel.value=0;
-    const task=chosen.value[0].task;
-    draft.value={Name:task.name,UnitID:task.unit_id};
+    const task=labelRows.value[0].task;
+    draft.value={Name:selectedGroup.value?.name??task.name,UnitID:selectedGroup.value?.unitID??task.unit_id};
     fillBookVolume();
     const current=draft.value;
     try{
@@ -791,6 +810,17 @@ async function startLabel(){
 function assignLabel(){
     const amount=manualVolume.value?Math.round(Number(volume.value)*1000):null;
     if(amount!==null&&(!Number.isSafeInteger(amount)||amount<0)){labelError.value='Проверьте объём';return;}
+    const group=selectedGroup.value;
+    if(group){
+        if(taskBusy.value)return;
+        const task=group.rows[0].task;
+        const report={group:task.report_group||''};
+        if(draft.value.UnitID!==group.unitID || Math.round(Number(volume.value)*1000)!==group.quantity){
+            if(amount===null)report.automatic=true;
+            else report.volume=amount;
+        }else if(draft.value.Name.trim()===group.name)return closeLabel();
+        return persistGroup(group,{label_id:task.label_id,name:draft.value.Name.trim(),unit_id:draft.value.UnitID,report});
+    }
     saveLabel({...draft.value,Volume:amount,Tasks:chosen.value.map(r=>r.task.ID)});
 }
 // Переносим весь выбор в конкретную группу, независимо от совпадений названий.
@@ -870,7 +900,7 @@ async function attachRows(group){
     }
 }
 watch(picked,endDrag);
-async function saveLabel(payload){
+async function saveLabel(payload,openGroup=null){
     if(savingLabel.value)return;
     const source=book.value,path='/agreements/'+route.params.id+'/work-orders';
     savingLabel.value=true;
@@ -878,7 +908,13 @@ async function saveLabel(payload){
         await api.post(path+'/labels',{...payload,BookID:source.ID});
         const detail=await api.get(path+'/books/'+source.ID);
         if(book.value===source){
-            book.value=detail.data;
+            // Обновляем строки без замены книги, чтобы окно оставалось открытым.
+            if(openGroup && selectedGroup.value===openGroup){
+                source.shifts=detail.data.shifts;
+                selectedGroup.value=groupedRows.value.find(group=>group.key===openGroup.key)||null;
+            }else{
+                book.value=detail.data;
+            }
             return true;
         }
     }catch(e){labelError.value=workError(e);}
@@ -925,6 +961,13 @@ onBeforeUnmount(()=>version++);
 .record-table th{font-size:12px;white-space:nowrap;font-weight:600}
 .record-table tbody tr:last-child td{border-bottom:0}
 .record-table tbody tr:hover{--bs-table-bg:#f7faff}
+.detach-row-leave-active{pointer-events:none}
+@media (prefers-reduced-motion:no-preference){
+    .detach-row-leave-active{transition:opacity .22s ease,transform .22s ease}
+    .detach-row-leave-active td{background:#fff3cd;transition:padding-block .22s ease}
+    .detach-row-leave-to{opacity:0;transform:translateX(-14px)}
+    .record-table .detach-row-leave-to td{padding-block:0}
+}
 .record-date,.record-number{white-space:nowrap}
 .record-date span{display:block;font-size:12px}
 .record-number{text-align:right}
