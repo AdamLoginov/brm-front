@@ -4,6 +4,12 @@
         <label class="filter-search">Поиск
             <input :value="query" type="search" class="form-control form-control-sm mt-1" placeholder="Поиск по названию или позиции" @input="$emit('update:query',$event.target.value)">
         </label>
+        <div v-if="books" class="filter-choice Books">
+            Книги наряд-заданий
+            <MultiSelect v-model="months" class="mt-1" :options="books" multiple plain-selection portal open-down
+                value-key="id" label-key="name" placeholder="Все книги" search-placeholder="Месяц или год"
+                @update:model-value="reset(0)" />
+        </div>
         <label v-for="(field,i) in fields.slice(0,2)" :key="field.key" class="filter-choice" :class="field.key">
             {{ field.title }}
             <select v-model="values[i]" class="form-select form-select-sm mt-1" @change="reset(i+1)">
@@ -17,7 +23,7 @@
                 :multiple="false" plain-selection portal open-down value-key="id" label-key="name"
                 placeholder="Все" search-placeholder="Поиск по номеру или названию позиции" />
         </div>
-        <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0 px-3" @click="reset(0);$emit('update:query','')">Сбросить</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary flex-shrink-0 px-3" @click="months=[];reset(0);$emit('update:query','')">Сбросить</button>
       </div>
     </div>
     <slot :items="filtered"/>
@@ -27,7 +33,7 @@
 // новый код chat: фильтры работают по одной и той же позиции во всех месяцах.
 import {computed,ref} from 'vue';
 import MultiSelect from '../../MultiSelect.vue';
-const props=defineProps({labels:Array,query:{type:String,default:''},hideFilters:Boolean});
+const props=defineProps({labels:Array,books:Array,query:{type:String,default:''},hideFilters:Boolean});
 defineEmits(['update:query']);
 const fields=[
     {key:'Shop',title:'Цех'},
@@ -36,7 +42,10 @@ const fields=[
 ];
 const values=ref(['','','']);
 function reset(start){values.value.fill('',start);}
-const matches=(p,n)=>fields.slice(0,n).every(({key},i)=>values.value[i]===''||p[key+'ID']===values.value[i]);
+// В пределах договора книга уникальна по году и месяцу.
+const months=ref([]);
+const matches=(p,n)=>(!months.value.length||months.value.includes(p.Year*100+p.Month))
+    && fields.slice(0,n).every(({key},i)=>values.value[i]===''||p[key+'ID']===values.value[i]);
 const options=computed(()=>fields.map(({key,empty},i)=>{
     const entries=new Map();
     for(const l of props.labels)for(const p of l.Places||[]){
@@ -50,16 +59,35 @@ const positionSelection=computed({
     set:ids=>{values.value[2]=ids[0]??'';}
 });
 const format=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:1});
+// Сначала складываем сотые часа и тысячные объёма, затем округляем отношение.
+function totals(places){
+    const sum={entries:0,hours:0,volume:0,known:0};
+    for(const p of places){
+        sum.entries+=p.Entries;
+        sum.hours+=p.Hours;
+        sum.volume+=p.Volume;
+        sum.known+=p.KnownHours;
+    }
+    sum.average=sum.volume && sum.known ? format.format(sum.hours*10/sum.volume) : '—';
+    return sum;
+}
+function monthly(places){
+    const months=new Map();
+    for(const p of places){
+        const key=p.Year*100+p.Month;
+        if(!months.has(key))months.set(key,[]);
+        months.get(key).push(p);
+    }
+    return [...months].sort(([a],[b])=>b-a).map(([key,rows])=>({key,...totals(rows)}));
+}
 const filtered=computed(()=>{
     const result=[],q=props.query.trim().toLowerCase();
     for(const l of props.labels){
         const places=(l.Places||[]).filter(p=>matches(p,3));
-        if(!places.length&&values.value.some(v=>v!==''))continue;
+        if(!places.length&&(months.value.length||values.value.some(v=>v!=='')))continue;
         const positions=[...new Set(places.map(p=>p.Position||p.Block||p.Shop))].join(', ');
         if(!(l.Name+' '+positions).toLowerCase().includes(q))continue;
-        const hours=places.reduce((s,p)=>s+p.Hours,0);
-        const volume=places.reduce((s,p)=>s+p.Volume,0);
-        result.push({...l,Positions:positions,average:volume?format.format(hours*10/volume):'—'});
+        result.push({...l,Positions:positions,...totals(places),months:()=>monthly(places)});
     }
     return result;
 });
@@ -73,7 +101,8 @@ const filtered=computed(()=>{
 .filter-choice.Shop{max-width:16%}
 .filter-choice.Block{max-width:20%}
 .filter-choice.Position{flex-basis:40%;max-width:40%;min-width:9rem}
-@container (max-width:760px){
+.filter-choice.Books{flex:0 0 13rem}
+@container (max-width:1040px){
     .filter-line{flex-wrap:wrap}
     .filter-search{flex-basis:100%}
     .filter-line .filter-choice{flex:1 1 6rem;max-width:100%;min-width:0}
