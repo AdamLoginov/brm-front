@@ -198,12 +198,13 @@ async function copyShift(shift, worked) {
     const shop = name.replace(/^(?:цех\s*)?№?\s*(\d+)$/i, 'Цех № $1');
     const lines = [`----- ${date} ${shop}. Смена ${shift.number}. ${shift.employees.length} человек. ${quantityDisplay(worked, 2)} чел. час.-----`];
     for (const [index, task] of shift.tasks.entries()) {
-        const volume = workQuantity(task) ? quantityDisplay(workQuantity(task), 3) : '—';
-        const quantity = task.unit_id ? volume + ' ' + unitName(task.unit_id) : volume;
-        const hours = task.hours_not_specified ? '—' : quantityDisplay(task.hours_hundredths, 2);
+        const volume = workQuantity(task);
+        const quantity = volume ? quantityDisplay(volume, 3) + (task.unit_id ? ' ' + unitName(task.unit_id) : '') : '{ нет объём. раб. }';
+        const hours = task.hours_not_specified || task.hours_hundredths == null
+            ? '{ нет чел. час }' : quantityDisplay(task.hours_hundredths, 2) + ' чел. час';
         const position = taskPositionName(task.position_id);
         const block = taskBlockName(task);
-        lines.push(`${index + 1}. ${task.name.trim()} - ${quantity} - ${hours} чел. час - ${position === '—' ? '—' : 'поз. ' + position} - ${block === '—' ? 'без блока' : block};`);
+        lines.push(`${index + 1}. ${task.name.trim()} | ${quantity} | ${hours} | ${position === '—' ? '{ нет поз. }' : 'поз. ' + position} | ${block === '—' ? '{ нет блока }' : block};`);
     }
     try {
         await copyPlainText(lines.join('\n'));
