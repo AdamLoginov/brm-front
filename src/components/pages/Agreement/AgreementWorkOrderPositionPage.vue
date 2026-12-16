@@ -23,12 +23,24 @@
                 <div v-for="group in positionGroups" :key="group.id" class="mb-2">
                     <div class="fw-semibold mb-1">{{ group.name }} <span class="text-secondary fw-normal">· {{ group.shop }}</span></div>
                     <div class="d-flex flex-wrap gap-1">
-                        <button v-for="position in group.positions" :key="position.ID" type="button" class="btn btn-sm" :class="positionID===position.ID?'btn-primary':'btn-outline-success'" :aria-pressed="positionID===position.ID" :title="position.name" @click="positionID=position.ID">{{ position.number }}</button>
+                        <button v-for="position in group.positions" :key="position.ID" type="button" class="btn btn-sm position-relative" :class="positionID===position.ID?'btn-primary':'btn-outline-success'" :aria-pressed="positionID===position.ID" :title="position.name" @click="positionID=position.ID">{{ position.number }}
+                        <span class="book-dots">
+                            <span v-for="dot in bookIndicators.get(position.ID)" :key="dot.kind" :class="dot.kind" :title="dot.title">
+                                <span class="visually-hidden">{{ dot.title }}</span>
+                            </span>
+                        </span>
+                    </button>
                     </div>
                 </div>
                 <!-- новый код chat: отдельная кнопка цеха для работ без блока и позиции -->
                 <div v-if="workshopPositions.length" class="d-flex flex-wrap gap-1" role="group" aria-label="Работы без блока по цехам">
-                    <button v-for="shop in workshopPositions" :key="shop.ID" type="button" class="btn btn-sm" :class="positionID===shop.ID?'btn-primary':'btn-outline-success'" :aria-pressed="positionID===shop.ID" @click="positionID=shop.ID">{{ shop.name }}</button>
+                    <button v-for="shop in workshopPositions" :key="shop.ID" type="button" class="btn btn-sm position-relative" :class="positionID===shop.ID?'btn-primary':'btn-outline-success'" :aria-pressed="positionID===shop.ID" @click="positionID=shop.ID">{{ shop.name }}
+                        <span class="book-dots">
+                            <span v-for="dot in bookIndicators.get(shop.ID)" :key="dot.kind" :class="dot.kind" :title="dot.title">
+                                <span class="visually-hidden">{{ dot.title }}</span>
+                            </span>
+                        </span>
+                    </button>
                 </div>
             </nav>
             <p v-if="!positionID" class="border rounded-3 bg-white p-3">За выбранный период работ нет.</p>
@@ -89,7 +101,10 @@
                                 <WorkLabelFilters v-slot="{items}" :labels="labels" hide-filters>
                                     <MultiSelect v-model="labelSelection" class="label-picker" plain-selection :multiple="false"
                                         :options="labelOptions(items)" value-key="ID" label-key="title"
-                                        search-placeholder="Поиск по наименованию или единице измерения" />
+                                        search-placeholder="Поиск по позиции, блоку, цеху, названию или единице" />
+                                    <WorkLabelSuggestions v-if="!selectedLabel" :items="items" :rows="chosen"
+                                        :period="book.year*100+book.month" :location="positionID" :unit-name="unitName"
+                                        @pick="labelSelection=[$event]" />
                                 </WorkLabelFilters>
                             </div>
                             <label class="form-label w-100">Наименование<input v-model.trim="draft.Name" :disabled="!!selectedLabel" class="form-control form-control-sm"></label>
@@ -318,13 +333,14 @@ import { useRoute } from 'vue-router';
 import api from '../../../api';
 import MultiSelect from '../../MultiSelect.vue';
 import WorkLabelFilters from './WorkLabelFilters.vue';
+import WorkLabelSuggestions from './WorkLabelSuggestions.vue';
 import WorkOrderTaskEditComponent from './WorkOrderTaskEditComponent.vue'; // новый код chat
 import WorkOrderDialog from './WorkOrderDialog.vue'; // новый код chat
 import WorkGroupDistribution from './WorkGroupDistribution.vue'; // новый код chat
 import WorkOrderMaterialSelect from './WorkOrderMaterialSelect.vue'; // новый код chat
 import QuantityInputComponent from '../../QuantityInputComponent.vue';
 import {materialPreview} from './workGroupDistribution.js'; // новый код chat
-import { emptyWorkReferences, quantityDisplay, workError ,workQuantity} from './workOrderHelpers'; // новый код chat: объёмы до тысячных
+import { emptyWorkReferences, quantityDisplay, workError, workQuantity, workLabelRows } from './workOrderHelpers'; // новый код chat: объёмы до тысячных
 const route=useRoute();
 const book=ref(null),refs=ref(emptyWorkReferences()),materials=ref([]),loading=ref(false),error=ref('');
 const positionID=ref(0); // новый код chat: выбор только через кнопки позиций
@@ -698,7 +714,29 @@ const groupedRows=computed(()=>{
 // новый код chat: выбор записей не меняет исходный текст смены.
 const reports=computed(()=>groupedRows.value.filter(g=>g.assigned));
 const unassigned=computed(()=>groupedRows.value.filter(g=>!g.assigned));
-const available=computed(()=>rows.value.filter(r=>!r.task.label_id&&!r.task.accounted));
+// Индикаторы и список используют один критерий распределения.
+const isAvailable=task=>!task.label_id&&!task.accounted;
+const available=computed(()=>rows.value.filter(r=>isAvailable(r.task)));
+// Проверяем исходные записи книги за период, независимо от объёма для ведомости.
+const bookIndicators=computed(()=>{
+    const groups=new Map();
+    for(const shift of periodShifts.value){
+        for(const task of shift.tasks||[]){
+            const key=taskSelection(task,shift);
+            if(!groups.has(key))groups.set(key,new Set());
+            const flags=groups.get(key);
+            if(isAvailable(task))flags.add('pending');
+            if(hoursMissing(task))flags.add('hours');
+            if(!workQuantity(task))flags.add('volume');
+        }
+    }
+    const dots=[
+        {kind:'volume',title:'В книге есть работы без объёма'},
+        {kind:'hours',title:'В книге есть работы без часов'},
+        {kind:'pending',title:'Есть нераспределённые работы'}
+    ];
+    return new Map([...groups].map(([key,flags])=>[key,dots.filter(dot=>flags.has(dot.kind))]));
+});
 const picked=ref([]),draft=ref(null),volume=ref(''),labelError=ref(''),savingLabel=ref(false);
 const chosen=computed(()=>available.value.filter(r=>picked.value.includes(r.task.ID)));
 const mixed=computed(()=>chosen.value.some(r=>r.task.unit_id!==draft.value?.UnitID));
@@ -714,16 +752,20 @@ watch([positionID,book,dateFrom,dateTo],()=>{picked.value=[];draft.value=null;la
 // Перечень задаёт только название и единицу новой самостоятельной работы.
 const labels=ref([]),selectedLabel=ref(0);
 function labelOptions(items){
-    return [{ID:0,title:'Новое наименование'},...items.map(l=>({
-        ID:l.ID,title:l.Name+' · '+unitName(l.UnitID)+' · '+l.average+' чел.-ч/ед.'
-    }))];
+    return [{ID:0,title:'Новое наименование'},...items.map(l=>{
+        // Место выполнения показываем только в списке, без названия оборудования.
+        const place=l.Places?.[0];
+        const prefix=place?.Position?.split(' · ')[0].trim()||place?.Block||place?.Shop;
+        const title=[prefix,l.Name,unitName(l.UnitID),l.average+' чел.-ч/ед.'].filter(Boolean).join(' · ');
+        return {ID:l.rowKey,title};
+    })];
 }
 const labelSelection=computed({
     get:()=>[selectedLabel.value],
     set:ids=>{
-        const label=labels.value.find(l=>l.ID===ids[0]);
+        const label=labels.value.find(l=>l.rowKey===ids[0]);
         const task=chosen.value[0].task;
-        selectedLabel.value=label?.ID||0;
+        selectedLabel.value=label?.rowKey||0;
         draft.value.Name=label?.Name??task.name;
         draft.value.UnitID=label?.UnitID??task.unit_id;
         fillBookVolume();
@@ -740,7 +782,7 @@ async function startLabel(){
     const current=draft.value;
     try{
         const {data}=await api.get('/agreements/'+route.params.id+'/work-orders/labels');
-        if(draft.value===current)labels.value=data;
+        if(draft.value===current)labels.value=workLabelRows(data);
     }catch(e){
         if(draft.value===current)labelError.value=workError(e);
     }
@@ -952,6 +994,11 @@ onBeforeUnmount(()=>version++);
 /* новый код chat: компактная пагинация без изменения остальных кнопок */
 .position-pagination .btn{font-size:11px;padding:2px 6px;line-height:1.3;border-radius:4px;}
 .position-pagination .gap-1{gap:3px!important;}
+.book-dots{position:absolute;right:-2px;top:-2px;display:flex;gap:2px}
+.book-dots>span{width:5px;height:5px;border-radius:50%;box-shadow:0 0 0 1px white}
+.book-dots .pending{background:#dc3545}
+.book-dots .hours{background:#8034cf}
+.book-dots .volume{background:#ffc107}
 .form-label{font-weight:500;}
 .table th,.table td{padding:8px 10px;}
 .table th{font-weight:600;white-space:nowrap;}

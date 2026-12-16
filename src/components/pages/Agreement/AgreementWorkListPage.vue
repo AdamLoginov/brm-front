@@ -122,7 +122,7 @@ import {useRoute} from 'vue-router';
 import api from '../../../api';
 import WorkOrderDialog from './WorkOrderDialog.vue';
 import WorkLabelFilters from './WorkLabelFilters.vue';
-import {workError,workQuantity,quantityDisplay} from './workOrderHelpers';
+import {workError,workQuantity,quantityDisplay,workLabelRows} from './workOrderHelpers';
 const route=useRoute();
 const books=ref([]);
 const history=ref(null);
@@ -191,17 +191,7 @@ const number=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:3});
 const monthFormat=new Intl.DateTimeFormat('ru-RU',{month:'long',year:'numeric'});
 const monthName=key=>monthFormat.format(new Date(Math.floor(key/100),key%100-1,1));
 const items=ref([]),units=ref([]),query=ref(''),draft=ref(null),error=ref(''),busy=ref(false),loading=ref(false);
-// Объединяем месяцы только внутри одной позиции, блока или цеха.
-const catalogueRows=computed(()=>items.value.flatMap(label=>{
-    if(!label.Places?.length)return [{...label,rowKey:String(label.ID)}];
-    const groups=new Map();
-    for(const place of label.Places){
-        const key=[label.ID,place.ShopID,place.BlockID,place.PositionID].join(':');
-        if(!groups.has(key))groups.set(key,{...label,rowKey:key,Places:[]});
-        groups.get(key).Places.push(place);
-    }
-    return [...groups.values()];
-}));
+const catalogueRows=computed(()=>workLabelRows(items.value));
 const base=computed(()=>'/agreements/'+route.params.id);
 async function load(){
     const path=base.value;
