@@ -140,7 +140,7 @@
                                 <i class="bi bi-check2-square" aria-hidden="true"></i>
                                 <span>Выбрано записей: <strong>{{ chosen.length }}</strong></span>
                                 <small v-if="reports.length" class="d-none d-md-inline">{{ savingLabel?'Сохраняем…':dragging?'Отпустите записи на нужной работе':'Перетащите строки на работу выше или нажмите «+»' }}</small>
-                                <button type="button" class="btn btn-sm btn-outline-primary ms-auto" :disabled="savingLabel" @click="startLabel">
+                                <button type="button" class="btn btn-sm btn-outline-primary ms-auto" :disabled="savingLabel" @click="startLabel" title="Создать работу (Ctrl+Enter)" aria-keyshortcuts="Control+Enter">
                                     <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Создать работу
                                 </button>
                             </div>
@@ -840,12 +840,22 @@ function trackCtrl(event){
     if(event.code==='ControlLeft')leftCtrl=event.type==='keydown';
 }
 function resetCtrl(){leftCtrl=false;}
+// Ctrl+Enter открывает форму для выделенных записей книги.
+function createWorkShortcut(event){
+    if(event.key!=='Enter'||!event.ctrlKey||event.altKey||event.shiftKey||event.metaKey)return;
+    if(event.defaultPrevented||event.isComposing||draft.value||selectedGroup.value||excelDialog.value)return;
+    if(!chosen.value.length||savingLabel.value||loading.value||dragging.value)return;
+    event.preventDefault();
+    if(!event.repeat)startLabel();
+}
 onMounted(()=>{
+    window.addEventListener('keydown',createWorkShortcut);
     window.addEventListener('keydown',trackCtrl,true);
     window.addEventListener('keyup',trackCtrl,true);
     window.addEventListener('blur',resetCtrl);
 });
 onBeforeUnmount(()=>{
+    window.removeEventListener('keydown',createWorkShortcut);
     window.removeEventListener('keydown',trackCtrl,true);
     window.removeEventListener('keyup',trackCtrl,true);
     window.removeEventListener('blur',resetCtrl);
