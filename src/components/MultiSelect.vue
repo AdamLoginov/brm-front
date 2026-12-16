@@ -20,7 +20,7 @@
 
         <!-- Выпадающий список -->
         <Teleport :to="(portal && selectRef?.closest('.modal')) || 'body'" :disabled="!portal">
-        <div v-if="isOpen" ref="menuRef" class="multi-select-dropdown" style="font-size: 14px;">
+        <div v-if="isOpen" ref="menuRef" class="multi-select-dropdown" :class="{'down-menu':openDown}" style="font-size: 14px;">
             <!-- Поиск -->
             <div v-if="searchable" class="mb-2">
                 <input v-model="search" type="text" class="form-control form-control-sm" :placeholder="searchPlaceholder" @click.stop @keydown.enter.prevent> <!-- новый код chat: поиск не отправляет форму -->
@@ -36,7 +36,7 @@
             <div v-if="groupLabel && (!index || groupLabel(option) !== groupLabel(filteredOptions[index-1]))" class="small fw-semibold text-secondary px-2 pt-2">{{ groupLabel(option) }}</div>
             <div class="multi-select-option" @click="toggle(option[valueKey])">
                 <input :type="multiple ? 'checkbox' : 'radio'" :name="multiple ? undefined : singleGroup" class="form-check-input me-2" :checked="modelValue.includes(option[valueKey])" @click.stop @change="toggle(option[valueKey])"> <!-- новый код chat: один или несколько вариантов -->
-                <span>
+                <span :title="openDown ? getOptionLabel(option) : undefined">
                     {{ getOptionLabel(option) }}
                 </span>
             </div>
@@ -63,6 +63,7 @@ const props = defineProps({
     disabled: Boolean,
     groupLabel: Function,
     portal: Boolean, // вывод поверх ограничивающих контейнеров страницы
+    openDown: Boolean,
     // новый код chat: включается только там, где выбранные значения нужны без тегов
     plainSelection: {
         type: Boolean,
@@ -129,20 +130,43 @@ const menuRef = ref(null)
 watch(menuRef, (menu, previous, onCleanup) => {
     const anchor = selectRef.value
     if (!menu || !anchor || (!props.portal && !anchor.closest('dialog.entry-window'))) return
-    const resize = () => { menu.style.width = anchor.getBoundingClientRect().width + 'px' }
+    const resize = () => {
+        const rect = anchor.getBoundingClientRect()
+        menu.style.width = rect.width + 'px'
+        if (props.openDown) menu.style.maxHeight = Math.min(350, Math.max(0, window.innerHeight - rect.bottom - 10)) + 'px'
+    }
+    const body = props.openDown && anchor.closest('.modal-body')
+    if (body) {
+        // Освобождаем место под поиском и восемью строками в прокручиваемой форме.
+        const gap = anchor.getBoundingClientRect().bottom + 296 - window.innerHeight
+        if (gap > 0) {
+            const shift = Math.min(gap, Math.max(0, anchor.getBoundingClientRect().top - body.getBoundingClientRect().top))
+            body.style.setProperty('--picker-scroll-space', (body.scrollTop + body.clientHeight + shift) + 'px')
+            body.classList.add('picker-scroll-space')
+            body.scrollTop += shift
+        }
+    }
     resize()
     const popup = createPopper(anchor, menu, {
         strategy: 'fixed',
         placement: 'bottom-start',
         modifiers: [
             { name: 'offset', options: { offset: [0, 3] } },
-            { name: 'flip', options: { boundary: [], padding: 8, fallbackPlacements: ['top-start'] } },
+            { name: 'flip', enabled: !props.openDown, options: { boundary: [], padding: 8, fallbackPlacements: ['top-start'] } },
+            { name: 'menuSize', enabled: props.openDown, phase: 'beforeRead', fn: resize },
             { name: 'preventOverflow', options: { boundary: [], padding: 8 } }
         ]
     })
     const observer = new ResizeObserver(() => { resize(); popup.update() })
     observer.observe(anchor)
-    onCleanup(() => { observer.disconnect(); popup.destroy() })
+    onCleanup(() => {
+        observer.disconnect()
+        popup.destroy()
+        if (body) {
+            body.classList.remove('picker-scroll-space')
+            body.style.removeProperty('--picker-scroll-space')
+        }
+    })
 }, { flush: 'post' })
 const singleGroup = useId() // новый код chat: независимые одиночные списки
 
@@ -345,4 +369,12 @@ onBeforeUnmount(() => {
     cursor: pointer;
 }
 
+:global(.modal-body.picker-scroll-space::after) {
+    content:'';position:absolute;top:calc(var(--picker-scroll-space) - 1px);height:1px;width:1px;pointer-events:none;
+}
+.down-menu { margin:0; padding:6px; font-family:var(--bs-font-sans-serif); color:#000 }
+.down-menu .multi-select-option {height:28px;padding:0 6px;font-size:13px}
+.down-menu .multi-select-option span {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.down-menu .form-check-input {margin-top:0;flex-shrink:0}
+.down-menu .multi-select-option:hover {background:#e7f1ff}
 </style>

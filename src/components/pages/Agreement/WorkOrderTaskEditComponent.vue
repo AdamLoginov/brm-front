@@ -14,7 +14,12 @@
                     <label class="col-4"><span class="form-label d-block">Ед. изм.</span><select v-model="form.unit_id" class="form-select form-select-sm"><option :value="0">—</option><option v-for="unit in refs.units" :key="unit.ID" :value="unit.ID">{{ unit.name }}</option></select></label>
                     <label class="col-4"><span class="form-label d-block">Объём</span><QuantityInputComponent v-model="form.quantity" :precision="3" class="form-control form-control-sm" placeholder="—" /></label> <!-- новый код chat: до трёх знаков при редактировании -->
                     <label class="col-4"><span class="form-label d-block">Чел.-ч</span><QuantityInputComponent v-model="form.hours" class="form-control form-control-sm" placeholder="—" /></label>
-                    <label class="col-sm-8"><span class="form-label d-block">Позиция</span><select v-model="form.position_id" class="form-select form-select-sm" @change="selectPosition"><option :value="0">—</option><option v-for="position in positions" :key="position.ID" :value="position.ID">{{ position.number }} · {{ position.name }}</option></select></label>
+                    <div class="col-sm-8">
+                        <span class="form-label d-block">Позиция</span>
+                        <MultiSelect v-model="positionSelection" portal open-down plain-selection :multiple="false"
+                            :options="positions" value-key="ID" label-key="title" :disabled="busy"
+                            placeholder="—" search-placeholder="Поиск по номеру или названию позиции" />
+                    </div>
                     <label class="col-sm-4"><span class="form-label d-block">Блок</span><select v-model="form.block_id" class="form-select form-select-sm" @change="form.position_id=0"><option :value="0">—</option><option v-for="block in blocks" :key="block.ID" :value="block.ID">{{ block.name }}</option></select></label>
                 </div>
             </section>
@@ -45,6 +50,7 @@ import api from '../../../api';
 import QuantityInputComponent from '../../QuantityInputComponent.vue';
 import {quantityText,workError,workQuantity} from './workOrderHelpers'; // новый код chat: объёмы до тысячных
 import WorkOrderMaterialSelect from './WorkOrderMaterialSelect.vue'; // новый код chat
+import MultiSelect from '../../MultiSelect.vue';
 const props=defineProps({agreementId:[String,Number],row:Object,refs:Object,materials:Array});
 const emit=defineEmits(['saved','cancel','busy']);
 const busy=ref(false),error=ref('');
@@ -58,8 +64,22 @@ const initialForm=formSnapshot();
 const hasChanges=computed(()=>formSnapshot()!==initialForm);
 defineExpose({hasChanges});
 const blocks=computed(()=>props.refs.blocks.filter(b=>b.workshop_id===props.row.shift.workshop_id));
-const positions=computed(()=>props.refs.positions.filter(p=>blocks.value.some(b=>b.ID===p.block_id)));
-const selectPosition=()=>{if(form.position_id)form.block_id=positions.value.find(p=>p.ID===form.position_id)?.block_id||0;};
+// Сравниваем числовые части номера, в том числе после дроби.
+const positionOrder=new Intl.Collator('ru',{numeric:true,sensitivity:'base'});
+const positions=computed(()=>[
+    {ID:0,title:'Без позиции'},
+    ...props.refs.positions.filter(p=>blocks.value.some(b=>b.ID===p.block_id))
+        .sort((a,b)=>positionOrder.compare(a.number,b.number)||positionOrder.compare(a.name,b.name))
+        .map(p=>({...p,title:p.number+' · '+p.name}))
+]);
+const positionSelection=computed({
+    get:()=>form.position_id?[form.position_id]:[],
+    set:ids=>{
+        const position=positions.value.find(p=>p.ID===ids[0]);
+        form.position_id=position?.ID||0;
+        if(form.position_id)form.block_id=position.block_id;
+    }
+});
 const unitName=id=>props.refs.units.find(u=>u.ID===id)?.name||'—';
 const availableMaterials=computed(()=>props.materials.filter(m=>m.workshop_id===props.row.shift.workshop_id).map(m=>({...m,available:m.balance == null ? null : m.balance+(task.materials||[]).filter(u=>u.material_id===m.ID).reduce((sum,u)=>sum+u.quantity_thousandths,0)})));
 const removeMaterial=index=>{
