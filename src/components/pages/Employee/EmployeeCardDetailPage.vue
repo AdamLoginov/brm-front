@@ -133,7 +133,14 @@
 <section class="employee-panel employee-documents">
             <div class="employee-panel-heading employee-documents-heading">
               <div class="d-flex align-items-center gap-2"><span class="employee-section-icon"><i class="bi bi-files" aria-hidden="true"></i></span><h2>Документы</h2><span class="employee-document-count">{{ documents.length }}</span></div>
-              <router-link v-if="employeeRights.edit_employees" :to="{name: 'employee-card-document-create', params: {id: route.params.id}}" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Добавить документ</router-link>
+              <div class="document-actions d-flex flex-wrap gap-2">
+                <button v-if="documents.length" type="button" class="btn btn-outline-primary btn-sm" :disabled="archiving" @click="downloadArchive">
+                  <span v-if="archiving" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+                  <i v-else class="bi bi-file-earmark-zip me-1" aria-hidden="true"></i>
+                  {{ archiving ? 'Готовим архив…' : 'Скачать документы' }}
+                </button>
+                <router-link v-if="employeeRights.edit_employees" :to="{name: 'employee-card-document-create', params: {id: route.params.id}}" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Добавить документ</router-link>
+              </div>
             </div>
             <div v-if="documents.length" class="table-responsive">
               <table class="table employee-document-table mb-0">
@@ -365,6 +372,31 @@ const getAvatarHandler = async () => {
 const openDocument = document => openDocumentFile(document.ID);
 // Скачиваем через защищённую ссылку, не открывая вкладку просмотра.
 const downloading = ref(new Set());
+// Один защищённый запрос для всех надкатегорий карточки.
+const archiving = ref(false);
+async function downloadArchive() {
+  if (archiving.value) return;
+  const id = route.params.id;
+  archiving.value = true;
+  try {
+    await ensureFileAccess();
+    const response = await fetch('/api/files/documents/employee/' + encodeURIComponent(id) + '/archive');
+    if (!response.ok || response.headers.get('Content-Type') !== 'application/zip') {
+      throw new Error('Не удалось скачать все документы. Проверьте доступность файлов и повторите попытку.');
+    }
+    const header = response.headers.get('Content-Disposition') || '';
+    const encoded = header.match(/filename\*=utf-8''([^;]+)/i);
+    const link = document.createElement('a');
+    link.download = encoded ? decodeURIComponent(encoded[1]) : header.match(/filename="?([^";]+)/i)?.[1] || 'Документы.zip';
+    link.href = URL.createObjectURL(await response.blob());
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  } catch (error) {
+    window.alert(error instanceof TypeError ? 'Ошибка сети при скачивании архива.' : error.message);
+  } finally {
+    archiving.value = false;
+  }
+}
 async function downloadDocument(file, event) {
   if (downloading.value.has(file.ID)) return;
   if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -538,7 +570,7 @@ dd a:hover, .employee-file-link:hover { text-decoration: underline; }
   .employee-specialization { font-size: 14px; color: #000; overflow-wrap: anywhere; max-width: 100%; }
   .employee-documents { padding: 0; }
   .employee-documents-heading { padding: 14px; }
-  .employee-documents-heading > .btn { width: 100%; }
+  .document-actions, .document-actions > .btn { width: 100%; }
   .employee-document-count { font-size: 14px; color: #000; }
   /* новый код chat: компактные документы в одну строку с обрезкой длинных названий */
   .employee-documents .table-responsive { overflow: visible; padding: 0 10px 10px; }
