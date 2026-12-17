@@ -137,7 +137,7 @@
                 <button v-if="documents.length" type="button" class="btn btn-outline-primary btn-sm" :disabled="archiving" @click="downloadArchive">
                   <span v-if="archiving" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
                   <i v-else class="bi bi-file-earmark-zip me-1" aria-hidden="true"></i>
-                  {{ archiving ? 'Готовим архив…' : 'Скачать документы' }}
+                  {{ archiving ? 'Готовим архив…' : 'Скачать архивом' }}
                 </button>
                 <router-link v-if="employeeRights.edit_employees" :to="{name: 'employee-card-document-create', params: {id: route.params.id}}" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Добавить документ</router-link>
               </div>

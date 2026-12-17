@@ -143,6 +143,7 @@
                                 <button type="button" class="btn btn-sm btn-outline-primary ms-auto" :disabled="savingLabel" @click="startLabel" title="Создать работу (Ctrl+Enter)" aria-keyshortcuts="Control+Enter">
                                     <i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Создать работу
                                 </button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" :disabled="savingLabel" @click="picked=[]">Отменить</button>
                             </div>
                         </div>
                     </div>
