@@ -8,7 +8,13 @@
         <td><QuantityInputComponent v-model="task.quantity" :precision="3" placeholder="—" class="form-control form-control-sm" :aria-label="`Объём работы ${index+1}`" /></td> <!-- новый код chat: до трёх знаков для любого объёма -->
         <!-- новый код chat: часы работы, блок и позицию можно не указывать или очистить -->
         <td class="text-center"><QuantityInputComponent v-model="task.hours" placeholder="—" class="form-control form-control-sm text-center" :aria-label="`Человеко-часы работы ${index+1}`" /></td> <!-- новый код chat: часы по центру -->
-        <td><select v-model="task.position_id" class="form-select form-select-sm" :aria-label="`Позиция работы ${index+1}`"><option :value="0">—</option><option v-for="p in positions" :key="p.ID" :value="p.ID">{{ p.number }} — {{ p.name }}</option></select><small v-if="workshopId&&!positions.length" class="text-secondary">В цехе нет позиций.</small></td> <!-- новый код chat: позиция выбирается независимо от блока -->
+        <td>
+            <MultiSelect v-model="positionSelection" class="position-picker" portal plain-selection :multiple="false"
+                :options="positionOptions" value-key="ID" label-key="title" :menu-min-width="440"
+                :disabled="disabled" :aria-label="`Позиция работы ${index+1}`"
+                placeholder="—" search-placeholder="Поиск по номеру или названию позиции" />
+            <small v-if="workshopId&&!positions.length" class="text-secondary">В цехе нет позиций.</small>
+        </td>
         <td><select v-model="selectedBlockID" class="form-select form-select-sm" :aria-label="`Блок работы ${index+1}`" @change="task.position_id=0"><option :value="0">—</option><option v-for="block in blocks" :key="block.ID" :value="block.ID">{{ block.name }}</option></select></td>
         <td><div class="work-row-actions">
             <label class="d-flex align-items-center gap-1 small" title="Не учтён"><input v-model="task.accounted" type="checkbox" class="form-check-input m-0" aria-label="Не учтён"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/></svg></label> <!-- новый код chat: крест в круге вместо подписи -->
@@ -35,7 +41,8 @@
 <script setup>
 import {computed,ref,watch,onMounted,nextTick} from 'vue';import QuantityInputComponent from '../../QuantityInputComponent.vue';
 import WorkOrderMaterialSelect from './WorkOrderMaterialSelect.vue'; // новый код chat
-const props=defineProps({task:Object,index:Number,refs:Object,workshopId:Number,materials:Array});const emit=defineEmits(['remove','duplicate']);
+import MultiSelect from '../../MultiSelect.vue';
+const props=defineProps({task:Object,index:Number,refs:Object,workshopId:Number,materials:Array,disabled:Boolean});const emit=defineEmits(['remove','duplicate']);
 // --------- новый код chat: зависимый выбор блока и позиции, включая открытие сохранённой работы
 const selectedBlockID = computed({get:()=>props.task.block_id || 0,set:value=>{props.task.block_id=value;}}); // новый код chat: блок сохраняется отдельно от позиции
 // новый код chat: длинное название видно целиком, высота увеличивается по мере ввода.
@@ -45,6 +52,17 @@ onMounted(resizeName);
 watch(()=>props.task.name,()=>nextTick(resizeName));
 const blocks = computed(() => props.refs.blocks.filter(block => block.workshop_id === props.workshopId));
 const positions = computed(() => props.refs.positions.filter(position => blocks.value.some(block => block.ID === position.block_id))); // новый код chat: все позиции текущего цеха, блок подставляется существующим watcher
+// В таблице смены используем тот же поиск и числовой порядок, что в «Работах».
+const positionOrder = new Intl.Collator('ru', {numeric:true, sensitivity:'base'});
+const positionOptions = computed(() => [
+    {ID:0,title:'Без позиции'},
+    ...positions.value.slice().sort((a,b)=>positionOrder.compare(a.number,b.number)||positionOrder.compare(a.name,b.name))
+        .map(p=>({ID:p.ID,title:p.number+' · '+p.name}))
+]);
+const positionSelection = computed({
+    get:()=>props.task.position_id ? [props.task.position_id] : [],
+    set:ids=>{props.task.position_id=ids[0]||0;}
+});
 watch(() => props.task, task => {
     selectedBlockID.value = task.block_id || props.refs.positions.find(position => position.ID === task.position_id)?.block_id || 0; // новый код chat
 }, { immediate: true });
@@ -68,6 +86,7 @@ const removeMaterial=i=>{if(confirm('Убрать материал из рабо
 .work-task-row:focus-within td { background: #f0f6ff; }
 .form-control,.form-select { font-size: 13px; min-height: 32px; padding: 4px 7px; }
 .form-select { padding-right: 24px; }
+.position-picker :deep(.multi-select-control) { font-size:13px; min-height:32px; padding:4px 24px 4px 7px; }
 .work-task-name-input { resize: vertical; overflow: hidden; line-height: 1.45; }
 .work-row-actions { display:flex; flex-wrap:nowrap; align-items:center; gap:0; } /* новый код chat: все действия в одну строку */
 .work-row-actions>label { flex-shrink:0; margin:0 4px 0 0; } /* новый код chat */

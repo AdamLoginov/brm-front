@@ -53,7 +53,7 @@
                         <!-- новый код chat: позиция перед блоком, часы по центру -->
                         <colgroup><col style="width:32px"><col><col style="width:72px"><col style="width:78px"><col style="width:78px"><col style="width:150px"><col style="width:80px"><col style="width:150px"></colgroup> <!-- новый код chat: действия в одну строку за счёт ширины названия -->
                         <thead><tr><th>№</th><th>Наименование работы</th><th>Ед.</th><th>Объём</th><th class="text-center" title="Человеко-часы">Чел.-ч</th><th>Позиция</th><th>Блок</th><th>Действия</th></tr></thead>
-                        <tbody><WorkOrderTaskComponent v-for="(task,i) in form.tasks" :key="taskKey(task)" :task="task" :index="i" :refs="refs" :workshop-id="form.workshop_id" :materials="availableMaterials" @remove="form.tasks.splice(i,1)" @duplicate="duplicateTask(i)" /></tbody>
+                        <tbody><WorkOrderTaskComponent v-for="(task,i) in form.tasks" :key="taskKey(task)" :task="task" :disabled="busy||copyingEmployees" :index="i" :refs="refs" :workshop-id="form.workshop_id" :materials="availableMaterials" @remove="form.tasks.splice(i,1)" @duplicate="duplicateTask(i)" /></tbody>
                     </table>
                 </div>
                 <p v-if="!form.tasks.length" class="text-secondary p-3 mb-0">Добавьте строку и введите работу. Материалы добавляются кнопкой <i class="bi bi-box-seam" aria-hidden="true"></i> в её строке.</p>

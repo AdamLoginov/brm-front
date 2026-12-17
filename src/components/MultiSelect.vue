@@ -63,6 +63,7 @@ const props = defineProps({
     disabled: Boolean,
     groupLabel: Function,
     portal: Boolean, // вывод поверх ограничивающих контейнеров страницы
+    menuMinWidth: { type: Number, default: 0 },
     openDown: Boolean,
     // новый код chat: включается только там, где выбранные значения нужны без тегов
     plainSelection: {
@@ -132,7 +133,7 @@ watch(menuRef, (menu, previous, onCleanup) => {
     if (!menu || !anchor || (!props.portal && !anchor.closest('dialog.entry-window'))) return
     const resize = () => {
         const rect = anchor.getBoundingClientRect()
-        menu.style.width = rect.width + 'px'
+        menu.style.width = Math.max(rect.width, Math.min(props.menuMinWidth, window.innerWidth - 16)) + 'px'
         if (props.openDown) menu.style.maxHeight = Math.min(350, Math.max(0, window.innerHeight - rect.bottom - 10)) + 'px'
     }
     const body = props.openDown && anchor.closest('.modal-body')
