@@ -150,6 +150,12 @@
                   <!-- новый код chat: короткая дата только для мобильной строки документа -->
                   <td class="text-nowrap text-secondary" data-label="Добавлен" :title="displayDate(document.CreatedAt)"><span class="document-date-desktop">{{ displayDate(document.CreatedAt) }}</span><span class="document-date-mobile">{{ displayDate(document.CreatedAt).replace(/\.(\d{2})(\d{2})$/, '.$2') }}</span></td>
                   <td class="text-end text-nowrap">
+                    <button type="button" class="btn btn-outline-primary btn-sm download-document" :class="{'me-1':employeeRights.edit_employees}"
+                        :disabled="downloading.has(document.ID) || deletingID === document.ID" title="Скачать документ"
+                        :aria-label="'Скачать документ: '+document.file_name" @click="downloadDocument(document, $event)">
+                      <span v-if="downloading.has(document.ID)" class="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                      <i v-else class="bi bi-download" aria-hidden="true"></i>
+                    </button>
                     <!-- новый код chat: изменение категории загруженного файла -->
                     <button v-if="employeeRights.edit_employees" class="btn btn-outline-primary btn-sm me-1" type="button" :disabled="deletingID !== null" :aria-label="'Изменить категорию: '+document.file_name" title="Изменить категорию" @click="editCategory(document)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
                     <button v-if="employeeRights.edit_employees" type="button" class="btn btn-outline-danger btn-sm" :disabled="deletingID !== null" :aria-label="'Удалить документ ' + document.file_name" title="Удалить документ" @click="deleteEmployeeCardDocumentHandler(document.ID)"><span v-if="deletingID === document.ID" class="spinner-border spinner-border-sm" aria-hidden="true"></span><i v-else class="bi bi-trash" aria-hidden="true"></i></button></td>
@@ -357,6 +363,29 @@ const getAvatarHandler = async () => {
   }
 };
 const openDocument = document => openDocumentFile(document.ID);
+// Скачиваем через защищённую ссылку, не открывая вкладку просмотра.
+const downloading = ref(new Set());
+async function downloadDocument(file, event) {
+  if (downloading.value.has(file.ID)) return;
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    event.currentTarget.animate(
+      { transform: ['none', 'translateY(2px) scale(.93)', 'translateY(-1px)', 'none'] },
+      { duration: 320, easing: 'ease-out' }
+    );
+  }
+  downloading.value.add(file.ID);
+  try {
+    await ensureFileAccess();
+    const link = document.createElement('a');
+    link.href = documentFileUrl(file.ID);
+    link.download = file.file_name;
+    link.click();
+  } catch (error) {
+    window.alert(error.message || 'Не удалось скачать документ.');
+  } finally {
+    downloading.value.delete(file.ID);
+  }
+}
 onMounted(getEmployeeCardDetailHandler);
 // --------- конец нового кода chat
 </script>
@@ -434,6 +463,7 @@ dd a:hover, .employee-file-link:hover { text-decoration: underline; }
 .employee-documents-heading { justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 16px 18px; margin: 0; }
 .employee-document-count { border-radius: 5px; padding: 2px 6px; font-size: 13px; background: var(--bs-tertiary-bg); color: var(--bs-secondary-color); }
 .employee-document-table { font-size: 15px; }
+.download-document { width: 34px; }
 .employee-document-table th { font-size: 14px; font-weight: 500; background: var(--bs-tertiary-bg); color: var(--bs-secondary-color); white-space: nowrap; }
 .employee-document-table td, .employee-document-table th { padding: 10px 16px; vertical-align: middle; }
 .employee-document-table tr:last-child td { border-bottom: 0; }
@@ -519,7 +549,7 @@ dd a:hover, .employee-file-link:hover { text-decoration: underline; }
   .employee-document-table tbody + tbody {margin-top:12px;}
   .employee-document-table .document-group-heading {display:block;border:0;padding:0;overflow:hidden;}
   .employee-document-table .document-group-heading th {display:block;width:100%;padding:5px 10px;border:0;border-radius:6px;} /* новый код chat: компактный заголовок на телефоне */
-  .employee-document-table tr { display: grid; grid-template-columns: minmax(0, .65fr) minmax(0, 1.35fr) 50px 28px; align-items: center; gap: 6px; padding: 5px 6px; border: 1px solid var(--bs-border-color); border-radius: 6px; }
+  .employee-document-table tr { display: grid; grid-template-columns: minmax(0, .65fr) minmax(0, 1.35fr) 50px max-content; align-items: center; gap: 6px; padding: 5px 6px; border: 1px solid var(--bs-border-color); border-radius: 6px; }
   .employee-document-table td { display: block; min-width: 0; padding: 0; border: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .employee-document-table td:first-child { display: none; }
   .employee-document-table td[data-label]::before { display: none; }
