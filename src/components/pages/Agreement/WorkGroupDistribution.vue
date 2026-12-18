@@ -13,6 +13,7 @@
                 </select></label>
             </div>
             <p v-if="hours" class="small mt-2 mb-0">Часы распределяются пропорционально объёму каждой работы.</p>
+            <p v-if="quantity && preview.rows.some(r=>r.differentUnit)" class="small mt-2 mb-0">Для строк с другой единицей измерения меняется только объём ведомости.</p>
             <div v-if="preview.error" class="alert alert-warning py-1 mt-2">{{ preview.error }}</div>
             <div v-else-if="quantity || hours" class="table-responsive mt-2"><table class="table table-sm mb-0">
                 <thead><tr><th>Дата</th><th>Смена</th><th>Объём · было → станет</th><th>Чел.-ч · было → станет</th></tr></thead>
@@ -35,7 +36,7 @@ const preview=computed(()=>{
     try {return {rows:distributionPreview(props.rows,quantity.value,hours.value,replace.value,mode.value)};}
     catch(e){return {rows:[],error:e.message};}
 });
-const changed=computed(()=>preview.value.rows.some(r=>(r.quantity||null)!==r.oldQuantity || r.hours!==r.oldHours));
+const changed=computed(()=>preview.value.rows.some(r=>r.writeQuantity || r.hours!==r.oldHours));
 const display=(n,d)=>n==null?'—':quantityDisplay(n,d);
 const total=(key,d)=>quantityDisplay(preview.value.rows.reduce((sum,r)=>sum+(r[key]||0),0),d);
 function apply(){if(changed.value && !props.busy)emit('apply',preview.value.rows);}

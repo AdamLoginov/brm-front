@@ -39,15 +39,24 @@ function distribute(rows, key, total, replace, mode) {
 
 export function distributionPreview(source, quantity, hours, replace, mode) {
     const rows = source.map(({task,shift,date}) => {
-        const oldQuantity = workQuantity(task) || null;
+        // Ручной итог ведомости не заполняет пропуски в исходных записях.
+        const differentUnit = !!task.unit_id && task.unit_id !== task.report_unit && !!task.label_id;
+        const useReport = differentUnit || !quantity.trim();
+        const oldQuantity = (useReport ? task.report_volume ?? workQuantity(task) : workQuantity(task)) || null;
         const oldHours = task.hours_not_specified ? null : task.hours_hundredths ?? null;
-        return {id:task.ID,date,shift:shift.number,oldQuantity,oldHours,quantity:oldQuantity,hours:oldHours};
+        return {id:task.ID,date,shift:shift.number,oldQuantity,oldHours,quantity:oldQuantity,hours:oldHours,differentUnit};
     });
     for (const [key,text,digits] of [['quantity',quantity,3],['hours',hours,2]]) {
         if (!text.trim()) continue;
         const total = scaledQuantity(text,digits);
         if (total == null) throw Error('Введите неотрицательное число: ' + (key==='hours'?'до двух знаков для часов.':'до трёх знаков для объёма.'));
         distribute(rows,key,total,replace,key==='quantity' ? mode : 'volume');
+        if(key==='quantity')rows.forEach((row,i)=>{
+            const previous=source[i].task.report_volume;
+            row.writeQuantity=(row.quantity||null)!==row.oldQuantity ||
+                (!row.differentUnit && previous!=null && previous!==(row.quantity||0));
+            if(row.writeQuantity)row.quantity??=0;
+        });
     }
     return rows;
 }

@@ -266,7 +266,7 @@
                 </fieldset>
             </form>
             <!-- новый код chat: расчёт итогов только по строкам открытой группы -->
-            <WorkGroupDistribution v-if="distributing" :rows="distributionRows" :busy="taskBusy" @cancel="distributing=false" @apply="saveDistribution"/>
+            <WorkGroupDistribution v-if="distributing" :rows="selectedGroup.rows" :busy="taskBusy" @cancel="distributing=false" @apply="saveDistribution"/>
             <form v-if="groupEdit" class="border rounded-3 bg-light p-2 mb-2" @submit.prevent="saveGroup">
                 <fieldset :disabled="taskBusy" class="row g-2 align-items-end">
                     <label class="col-md-6">Наименование работы<input v-model="groupEdit.name" required class="form-control form-control-sm"></label>
@@ -400,7 +400,7 @@ async function persistGroup(group,changes){
         else taskError.value=workError(e);
     }finally{taskBusy.value=false;}
 }
-// Для распределения используем объём группы, в расшифровке оставляем оригинал книги.
+// Материалы распределяем по объёмам ведомости, работы — по исходным записям.
 const distributionRows=computed(()=>(selectedGroup.value?.rows||[]).map(row=>
     row.task.report_volume==null?row:{...row,task:{...row.task,quantity_thousandths:row.task.report_volume}}));
 function confirmDetachAll(){
@@ -425,7 +425,7 @@ async function saveDistribution(plan){
     const group=selectedGroup.value;
     const rows=group.rows.map(({task,shift},i)=>{
         const r=plan[i], patch={id:task.ID,shift_id:shift.ID,version:shift.version};
-        if((r.quantity||null)!==r.oldQuantity)patch.quantity_thousandths=r.quantity;
+        if(r.writeQuantity)patch.quantity_thousandths=r.quantity;
         if(r.hours!==r.oldHours)patch.hours_hundredths=r.hours;
         return patch;
     });
@@ -437,8 +437,10 @@ async function saveDistribution(plan){
         group.rows.forEach(({task,shift},i)=>{
             const patch=rows[i];
             if(patch.quantity_thousandths!=null){
-                if(task.report_volume!=null)task.report_volume=patch.quantity_thousandths;
+                if(plan[i].differentUnit)task.report_volume=patch.quantity_thousandths;
                 else{
+                    task.report_volume=null;
+                    if(!task.unit_id)task.unit_id=task.report_unit;
                     task.quantity_thousandths=patch.quantity_thousandths;
                     task.quantity_hundredths=Math.trunc(patch.quantity_thousandths/10);
                 }
