@@ -25,7 +25,8 @@
                     <div class="d-flex flex-wrap gap-1">
                         <button v-for="position in group.positions" :key="position.ID" type="button" class="btn btn-sm position-relative" :class="positionID===position.ID?'btn-primary':'btn-outline-success'" :aria-pressed="positionID===position.ID" :title="position.name" @click="positionID=position.ID">{{ position.number }}
                         <span class="book-dots">
-                            <span v-for="dot in bookIndicators.get(position.ID)" :key="dot.kind" :class="dot.kind" :title="dot.title">
+                            <span v-for="dot in bookIndicators.get(position.ID)" :key="dot.kind" :class="dot.kind"
+                                v-book-tooltip="dot.title" title="">
                                 <span class="visually-hidden">{{ dot.title }}</span>
                             </span>
                         </span>
@@ -36,7 +37,8 @@
                 <div v-if="workshopPositions.length" class="d-flex flex-wrap gap-1" role="group" aria-label="Работы без блока по цехам">
                     <button v-for="shop in workshopPositions" :key="shop.ID" type="button" class="btn btn-sm position-relative" :class="positionID===shop.ID?'btn-primary':'btn-outline-success'" :aria-pressed="positionID===shop.ID" @click="positionID=shop.ID">{{ shop.name }}
                         <span class="book-dots">
-                            <span v-for="dot in bookIndicators.get(shop.ID)" :key="dot.kind" :class="dot.kind" :title="dot.title">
+                            <span v-for="dot in bookIndicators.get(shop.ID)" :key="dot.kind" :class="dot.kind"
+                                v-book-tooltip="dot.title" title="">
                                 <span class="visually-hidden">{{ dot.title }}</span>
                             </span>
                         </span>
@@ -332,6 +334,7 @@
     </div>
 </template>
 <script setup>
+import { Tooltip } from 'bootstrap/dist/js/bootstrap.bundle.min.js';
 // --------- новый код chat: только чтение сохранённой книги, без отдельного хранения итогов
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
@@ -732,17 +735,30 @@ const unassigned=computed(()=>groupedRows.value.filter(g=>!g.assigned));
 const isAvailable=task=>!task.label_id&&!task.accounted;
 const available=computed(()=>rows.value.filter(r=>isAvailable(r.task)));
 // Проверяем исходные записи книги за период, независимо от объёма для ведомости.
+// Подсказка маркера обновляется при изменении записей книги.
+const vBookTooltip={
+    mounted(el,{value}){
+        new Tooltip(el,{title:value,container:'body',customClass:'work-book-indicator',animation:false});
+    },
+    updated(el,{value,oldValue}){
+        if(value!==oldValue)Tooltip.getInstance(el)?.setContent({'.tooltip-inner':value});
+    },
+    beforeUnmount(el){Tooltip.getInstance(el)?.dispose();}
+};
 const bookIndicators=computed(()=>{
+    const days=new Map((book.value?.days||[]).map(day=>[day.ID,day.date]));
     const groups=new Map();
     for(const shift of periodShifts.value){
         for(const task of shift.tasks||[]){
             if(task.accounted)continue; // «Не учтён» исключает запись из всех маркеров.
             const key=taskSelection(task,shift);
-            if(!groups.has(key))groups.set(key,new Set());
-            const flags=groups.get(key);
-            if(isAvailable(task))flags.add('pending');
-            if(hoursMissing(task))flags.add('hours');
-            if(!workQuantity(task))flags.add('volume');
+            // Одна запись может одновременно попасть в несколько подсказок.
+            if(!groups.has(key))groups.set(key,{volume:[],hours:[],pending:[]});
+            const lists=groups.get(key);
+            const line=`${dateLabel(days.get(shift.day_id))} · Смена ${shift.number} · ${task.name}`;
+            if(isAvailable(task))lists.pending.push(line);
+            if(hoursMissing(task))lists.hours.push(line);
+            if(!workQuantity(task))lists.volume.push(line);
         }
     }
     const dots=[
@@ -750,7 +766,10 @@ const bookIndicators=computed(()=>{
         {kind:'hours',title:'В книге есть работы без часов'},
         {kind:'pending',title:'Есть нераспределённые работы'}
     ];
-    return new Map([...groups].map(([key,flags])=>[key,dots.filter(dot=>flags.has(dot.kind))]));
+    return new Map([...groups].map(([key,lists])=>[key,dots
+        .filter(dot=>lists[dot.kind].length)
+        .map(({kind,title})=>({kind,title:[title,...lists[kind]].join('\n')}))
+    ]));
 });
 const picked=ref([]),draft=ref(null),volume=ref(''),labelError=ref(''),savingLabel=ref(false);
 const chosen=computed(()=>available.value.filter(r=>picked.value.includes(r.task.ID)));
@@ -1094,6 +1113,7 @@ onBeforeUnmount(()=>version++);
 }
 </style>
 <style>
+.work-book-indicator .tooltip-inner{max-width:min(440px,90vw);white-space:pre-line;text-align:left;padding:.5rem .75rem;overflow-wrap:anywhere}
 .position-page,.position-dialog{
     --bs-body-color:#000;
     --bs-emphasis-color:#000;
