@@ -11,9 +11,24 @@ function setup(api) {
     const context = {reactive:value=>value, api, localStorage:{getItem:key=>storage.get(key)},
         document:{hidden:false,addEventListener(){},removeEventListener(){}},
         window:{setInterval(){},clearInterval(){},addEventListener(){},removeEventListener(){}}};
-    const store = vm.runInNewContext(source + '; ({notificationsState,refreshNotifications,readNotifications,locateNotification});',context);
+    const store = vm.runInNewContext(source + '; ({notificationsState,refreshNotifications,readNotifications,deleteNotification,locateNotification});',context);
     return {store,storage};
 }
+test('delete removes one notification and refreshes the unread count', async () => {
+    let items = [{ID:2},{ID:1}];
+    const {store} = setup({
+        async get() { return {data:{items,total:items.length,unread:items.length,page:1,page_size:50}}; },
+        async delete(url) { assert.equal(url,'/notifications/2'); items = items.slice(1); }
+    });
+    await store.refreshNotifications();
+    await flush();
+    await store.deleteNotification(2);
+    await flush();
+    assert.equal(store.notificationsState.unread,1);
+    assert.equal(store.notificationsState.toastItems.length,1);
+    assert.equal(store.notificationsState.toastItems[0].ID,1);
+});
+
 test('toast queue covers all pages without changing the open page; reads remove toast', async () => {
     const read = new Set();
     const records = Array.from({length:53},(_,index)=>({ID:53-index,read_at:null}));
@@ -37,6 +52,20 @@ test('toast queue covers all pages without changing the open page; reads remove 
     await flush();
     assert.equal(store.notificationsState.toastItems.length,0);
 });
+test('session renewal keeps displayed notifications while the next page loads', async () => {
+    const api={async get() { return {data:{items:[{ID:7}],total:1,unread:1,page:1,page_size:50}}; }};
+    const {store,storage}=setup(api);
+    await store.refreshNotifications();
+    await flush();
+    storage.set('user-token','renewed-token');
+    const pending=store.refreshNotifications();
+    assert.equal(store.notificationsState.toastOwner,'1');
+    assert.equal(store.notificationsState.toastItems[0].ID,7);
+    await pending;
+    await flush();
+    assert.equal(store.notificationsState.toastItems[0].ID,7);
+});
+
 test('logout clears queue and rejects a late response', async () => {
     let release;
     let count=0;

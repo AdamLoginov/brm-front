@@ -4,22 +4,26 @@ import api from '../api';
 export const notificationsState = reactive({items:[],unread:0,total:0,page:1,pageSize:50,loading:false,busy:false,error:'',toastItems:[],toastOwner:''});
 let toastVersion = 0; // новый код chat: защита очереди при смене пользователя
 let subscribers = 0, timer = null, version = 0, owner = '';
-const token = () => localStorage.getItem('user-token') || '';
+// Продление сессии обновляет токен, но не меняет владельца ленты.
+const notificationOwner = () => {
+    const token = localStorage.getItem('user-token');
+    return token ? localStorage.getItem('user-id') || token : '';
+};
 const errorText = error => typeof error.response?.data === 'string' ? error.response.data.trim() : 'Не удалось обновить уведомления.';
 const reset = () => { toastVersion++; version++; owner=''; Object.assign(notificationsState,{items:[],unread:0,total:0,page:1,loading:false,busy:false,error:'',toastItems:[],toastOwner:''}); };
 export const refreshNotifications = async(page = notificationsState.page, force = false) => {
-    const currentToken = token();
-    if (!currentToken) { reset(); return; }
-    if (currentToken !== owner) { reset(); owner = currentToken; page = 1; }
+    const currentOwner = notificationOwner();
+    if (!currentOwner) { reset(); return; }
+    if (currentOwner !== owner) { reset(); owner = currentOwner; page = 1; }
     if (notificationsState.loading && !force) return;
     const request = ++version;
     notificationsState.loading = true;
     try {
         const {data} = await api.get('/notifications',{params:{page}});
-        if (request !== version || token() !== currentToken) return;
+        if (request !== version || notificationOwner() !== currentOwner) return;
         Object.assign(notificationsState,{items:data.items || [],unread:data.unread,total:data.total,page:data.page,pageSize:data.page_size,error:''});
-        refreshToastQueue(currentToken); // новый код chat: очередь независима от открытой страницы
-    } catch (error) { if (request === version && token() === currentToken) notificationsState.error = errorText(error); }
+        refreshToastQueue(currentOwner); // новый код chat: очередь независима от открытой страницы
+    } catch (error) { if (request === version && notificationOwner() === currentOwner) notificationsState.error = errorText(error); }
     finally { if (request === version) notificationsState.loading = false; }
 };
 const refreshVisible = () => { if (!document.hidden) refreshNotifications(); };
@@ -39,24 +43,36 @@ export const stopNotifications = () => {
     window.removeEventListener('focus',refreshVisible);
     reset();
 };
-export const readNotifications = async(id = null) => {
+export const readNotifications = (id = null) => changeNotification(id, false);
+export const deleteNotification = id => changeNotification(id, true);
+const changeNotification = async(id, remove) => {
     if (notificationsState.busy) return;
-    const currentToken = token();
+    const currentOwner = notificationOwner();
     notificationsState.busy=true; notificationsState.error='';
     try {
-        await api.post(id === null ? '/notifications/read-all' : `/notifications/${id}/read`);
-        if (token() === currentToken) {
+        if (remove) await api.delete(`/notifications/${id}`);
+        else await api.post(id === null ? '/notifications/read-all' : `/notifications/${id}/read`);
+        if (notificationOwner() === currentOwner) {
+            toastVersion++;
+            if (remove) {
+                const item = notificationsState.items.find(row => row.ID === id);
+                if (item) {
+                    notificationsState.items = notificationsState.items.filter(row => row.ID !== id);
+                    notificationsState.total--;
+                    if (!item.read_at) notificationsState.unread--;
+                }
+            }
             notificationsState.toastItems = id === null ? [] : notificationsState.toastItems.filter(item => String(item.ID) !== String(id)); // новый код chat
             await refreshNotifications(notificationsState.page,true);
         }
-    } catch (error) { if (token() === currentToken) notificationsState.error=errorText(error); }
-    finally { if (token() === currentToken) notificationsState.busy=false; }
+    } catch (error) { if (notificationOwner() === currentOwner) notificationsState.error=errorText(error); }
+    finally { if (notificationOwner() === currentOwner) notificationsState.busy=false; }
 };
 // --------- конец нового кода chat
 
 
 // --------- новый код chat: непрочитанные уведомления со всех страниц, свежие первыми
-const refreshToastQueue = async currentToken => {
+const refreshToastQueue = async currentOwner => {
     const request = ++toastVersion;
     const user = localStorage.getItem('user-id') || '';
     if (!user) return;
@@ -65,7 +81,7 @@ const refreshToastQueue = async currentToken => {
         let page = 1, pages = 1;
         do {
             const {data} = await api.get('/notifications', {params:{page}});
-            if (request !== toastVersion || token() !== currentToken) return;
+            if (request !== toastVersion || notificationOwner() !== currentOwner) return;
             items.push(...(data.items || []).filter(item => !item.read_at));
             pages = Math.ceil(data.total / data.page_size);
             page++;
@@ -79,11 +95,11 @@ const refreshToastQueue = async currentToken => {
 
 // Поиск выполняется по свежей ленте: новые события могли сместить номер страницы.
 export const locateNotification = async id => {
-    const currentToken = token();
+    const currentOwner = notificationOwner();
     let page = 1, pages = 1;
     do {
         const {data} = await api.get('/notifications', {params:{page}});
-        if (token() !== currentToken) return null;
+        if (notificationOwner() !== currentOwner) return null;
         if ((data.items || []).some(item => String(item.ID) === String(id))) return data.page;
         pages = Math.ceil(data.total / data.page_size);
         page++;

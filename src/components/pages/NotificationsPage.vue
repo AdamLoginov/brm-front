@@ -28,6 +28,7 @@
                         <router-link :to="{name:'tasks',query:{task:String(item.task_id)}}" class="notification-task-link">К задаче <i class="bi bi-arrow-up-right" aria-hidden="true"></i></router-link> <!-- новый код chat: отдельная страница задач -->
                         <button v-if="!item.read_at" class="btn btn-outline-primary btn-sm" :disabled="state.busy" @click="readNotifications(item.ID)"><i class="bi bi-check2 me-1" aria-hidden="true"></i>Прочитать</button>
                         <span v-else class="notification-read"><i class="bi bi-check2-all me-1" aria-hidden="true"></i>Прочитано</span>
+                        <button type="button" class="btn btn-outline-danger btn-sm" :disabled="state.busy" title="Удалить уведомление" aria-label="Удалить уведомление" @click.stop="deleteNotification(item.ID)"><i class="bi bi-trash" aria-hidden="true"></i></button>
                     </div>
                 </article>
             </div>
@@ -43,7 +44,7 @@
 // --------- новый код chat: переход не меняет статус прочтения
 import { onMounted, onBeforeUnmount, computed, ref, watch, nextTick } from 'vue';
 import { useRoute } from 'vue-router';
-import { notificationsState as state, startNotifications, stopNotifications, refreshNotifications, readNotifications, locateNotification } from '../../utils/notifications';
+import { notificationsState as state, startNotifications, stopNotifications, refreshNotifications, readNotifications, deleteNotification, locateNotification } from '../../utils/notifications';
 // новый код chat: оформление события изменения задачи
 const icons = {assigned:'bi-person-plus', reopened:'bi-arrow-counterclockwise', completed:'bi-check2',updated:'bi-pencil'};
 const titles = {assigned:'Вам назначена задача',reopened:'Задача возвращена в работу',completed:'Задача выполнена',updated:'Задача изменена'};
@@ -115,7 +116,7 @@ onBeforeUnmount(() => { focusVersion++; stopNotifications(); });
 .notification-pagination { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 12px; border-top: 1px solid var(--bs-border-color); color: var(--bs-secondary-color); font-size: 12px; }
 @media (max-width: 767px) {
     .notification-item { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
-    .notification-actions { flex-basis: 100%; padding-left: 38px; }
+    .notification-actions { flex-basis: 100%; padding-left: 38px; flex-wrap: wrap; gap: 8px; }
     .notification-header { padding: 12px; }
 }
 /* --------- конец нового кода chat */
