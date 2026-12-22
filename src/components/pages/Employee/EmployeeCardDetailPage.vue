@@ -364,7 +364,7 @@ const getAvatarHandler = async () => {
   if (!document) return;
   try {
     await ensureFileAccess();
-    avatarUrl.value = documentFileUrl(document.ID);
+    if (avatarDocument.value?.ID === document.ID) avatarUrl.value = documentFileUrl(document.ID) + '?preview=avatar';
   } catch (err) {
     console.error(err);
   }
