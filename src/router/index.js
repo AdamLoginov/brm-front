@@ -180,6 +180,7 @@ const routes = [
   { path: '/estimate/:id', name: 'estimate-detail', component: EstimateDetailPage, meta:{requiresAuth: true} },
 
 
+  { path: '/payment-calendar', name: 'payment-calendar', component: () => import('../components/pages/PaymentCalendar/CalendarPage.vue'), meta: { requiresAuth: true } },
   { path: '/documents', name: 'documents', component: () => import('../components/pages/DocumentsPage.vue'), meta: { requiresAuth: true } },
   { path: '/documents/templates', name: 'document-templates', component: () => import('../components/pages/DocumentsPage.vue'), meta: { requiresAuth: true } },
   { path: '/documents/templates/create', name: 'template-create', component: () => import('../components/pages/DocumentsPage.vue'), meta: { requiresAuth: true } },

@@ -24,6 +24,7 @@ export function isCompletedAgreement(agreement) {
  return /^(закончен|законченный|заверш[её]н|заверш[её]нный)$/i.test((agreement.status || "").trim());
 }
 export function canOpenRoute(route){const rights = employeeRights.value;
+ if(route.name==='payment-calendar')return !!rights.calendar_view;
  if (['user-create','user-upload'].includes(route.name)) return !!rights.manage_users;
  if (route.name === 'employee-card-create') return rights.view_employees && rights.edit_employees;
  if (['employee-card-update','employee-card-document-create','agreement-employee-append'].includes(route.name) && !(rights.view_employees && rights.edit_employees)) return false;

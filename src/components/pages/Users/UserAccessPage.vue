@@ -67,6 +67,16 @@
         </div>
       </section>
       <section class="border rounded-3 overflow-hidden">
+        <h2 class="access-heading"><i class="bi bi-calendar3 text-primary"></i>Платёжный календарь</h2>
+        <div class="row g-2 p-3">
+          <div v-for="(label,key) in calendarRights" :key="key" class="col-md-6">
+            <label class="form-check form-switch mb-0">
+              <input v-model="rights[key]" class="form-check-input" role="switch" type="checkbox" :disabled="locked">{{ label }}
+            </label>
+          </div>
+        </div>
+      </section>
+      <section class="border rounded-3 overflow-hidden">
         <h2 class="access-heading">
           <i class="bi bi-folder2-open text-primary" aria-hidden="true"></i>Доступ к договорам
         </h2>
@@ -122,6 +132,7 @@ const route=useRoute(),data=ref(null),rows=ref([]),loading=ref(false),saving=ref
 import { agreementSectionGroups } from '../Agreement/agreementSectionGroups';
 
 // Группы совпадают с настройками договора, названия прав приходят с сервера.
+const calendarRights = {"calendar_view":"Просмотр календаря","calendar_create":"Создание операций","calendar_edit":"Редактирование операций","calendar_delete":"Удаление операций","calendar_pay":"Исполнение платежей","calendar_repeat":"Регулярные платежи","calendar_manage":"Счета и финансовые статьи","calendar_balance":"Общий баланс организации"}
 const rights = computed(() => data.value?.employee_permissions);
 const employeeActions = [
   { key: 'edit_employees', label: 'Изменять список сотрудников' },

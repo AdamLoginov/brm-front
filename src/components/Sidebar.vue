@@ -78,6 +78,7 @@ const groups = computed(() => [
     { name: 'mtr', label: 'МТР', icon: 'bi-tools' }, // новый код chat: общий список инструментов
     { name: 'suplers', label: 'Поставщики', icon: 'bi-box-seam' }, // новый код chat: ссылка на список поставщиков
     { name: 'documents', label: 'Документы', icon: 'bi-folder2-open' },
+    ...(employeeRights.value.calendar_view ? [{ name: 'payment-calendar', label: 'Платёжный календарь', icon: 'bi-calendar3' }] : []),
   ] },
   { label: 'Общение', items: [
     { name: 'dialogs', label: 'Сообщения', icon: 'bi-chat-left-text', disabled: true }, // новый код chat: временная блокировка
@@ -88,6 +89,7 @@ const groups = computed(() => [
 const activeSection = computed(() => {
   const path = route.path;
   if (path === '/') return 'home';
+  if (route.name === 'payment-calendar') return route.name;
   if (route.name === 'documents' || route.name === 'document-templates') return 'documents';
   if (path === '/tasks') return 'tasks'; // новый код chat
   if (path === '/mtr' || path.startsWith('/mtr/')) return 'mtr'; // новый код chat: все вкладки МТР
