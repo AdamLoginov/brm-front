@@ -5,7 +5,14 @@
                 <i class="bi bi-arrow-left" aria-hidden="true"></i>
             </router-link>
             <router-link :to="{ name: 'documents' }" class="nav-link" exact-active-class="active">Документы</router-link>
-            <router-link :to="{ name: 'document-templates' }" class="nav-link" exact-active-class="active">Шаблоны</router-link>
+            <router-link :to="{ name: 'document-templates' }" class="nav-link" :class="{active:$route.name!=='documents'}">Шаблоны</router-link>
         </nav>
+        <WordTemplates v-if="$route.name!=='documents'" :key="$route.path"/>
+        <WordDocuments v-else/>
     </div>
 </template>
+
+<script setup>
+import WordTemplates from './WordTemplates.vue'
+import WordDocuments from './WordDocuments.vue'
+</script>

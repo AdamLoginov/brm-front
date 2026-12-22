@@ -1,0 +1,488 @@
+<template>
+    <div class="border rounded-3 overflow-hidden">
+        <div class="d-flex align-items-center justify-content-center gap-2 py-1 border-bottom flex-wrap" role="toolbar" aria-label="Масштаб страниц">
+            <button class="btn btn-sm btn-light" aria-label="Уменьшить" :disabled="scale<=0.1" @click="zoom(-0.1)"><i class="bi bi-dash"></i></button>
+            <span class="text-center" style="min-width:45px">{{ Math.round(scale*100) }}%</span>
+            <button class="btn btn-sm btn-light" aria-label="Увеличить" :disabled="scale>=3" @click="zoom(0.1)"><i class="bi bi-plus"></i></button>
+            <button class="btn btn-sm btn-outline-secondary" :aria-pressed="fit" @click="fit=true"><i class="bi bi-arrows"></i> По ширине</button>
+            <span v-if="count" class="text-secondary ms-2">Страница {{ current }} из {{ count }}</span>
+        </div>
+        <div v-if="error" class="alert alert-danger m-3" role="alert">{{ error }}</div>
+        <div v-if="count && !error && !values" class="fields border-top d-flex align-items-center gap-2 flex-wrap px-3 py-2">
+            <span class="fw-semibold">Поля для замены <span class="text-secondary">{{ fields.length }}</span></span>
+            <span v-if="!fields.length" class="text-secondary">В документе нет заполненных обозначений в двойных фигурных скобках.</span>
+            <button v-for="field in fields" :key="field.name" type="button" class="btn btn-sm btn-outline-primary"
+                :class="{active:selected===field.name}" :aria-pressed="selected===field.name"
+                :title="field.hits.length>1?'Одно значение для всех повторов. Нажмите ещё раз для перехода к следующему.':'Показать в документе'"
+                @click="showField(field)">
+                <span v-text="fieldLabel(field.name)" :title="fieldLabel(field.name)"></span>
+                <i v-if="assigned(field.name)" class="bi bi-check-circle-fill ms-1" :title="assigned(field.name).name"></i>
+                <span v-if="field.hits.length>1" class="badge rounded-pill bg-light text-primary">
+                    ×{{ field.hits.length }}
+                </span>
+            </button>
+            <div class="ms-auto d-flex align-items-center gap-2 flex-wrap">
+                <template v-if="canAssign">
+                    <button v-for="kind in detected" :key="kind.id" type="button" class="btn btn-sm btn-outline-primary"
+                        @click="editingMark=kind">
+                        <i class="bi me-1" :class="kind.icon"></i>{{ kind.name }}
+                    </button>
+                </template>
+                <template v-if="selected">
+                <span v-if="assigned(selected)" class="text-secondary">{{ assigned(selected).name }}</span>
+                <button v-if="canAssign" type="button" class="btn btn-primary btn-sm" @click="openAction">
+                    <i class="bi bi-sliders me-1"></i>{{ assigned(selected)?'Изменить действие':'Назначить действие' }}
+                </button>
+                </template>
+            </div>
+        </div>
+        <template v-if="values">
+            <div v-for="field in photoFields" :key="field.name" class="border-top p-2">
+                <label v-if="actions?.[field.name]==='system.photo'" class="d-block">
+                    {{ savedName(field.name) || 'Системное фото' }} · {{ field.name.slice(6) }}
+                    <input type="file" class="form-control form-control-sm mt-1" accept="image/jpeg,image/png,image/webp" @change="uploadPhoto(field.name,$event)">
+                </label>
+                <span v-else-if="actions?.[field.name]==='employee.photo'">Фото сотрудника · {{ field.name.slice(6) }}</span>
+                <span v-else class="text-danger">Назначьте источник фото {{ field.name.slice(6) }} в настройках шаблона.</span>
+            </div>
+        </template>
+        <div v-if="photoError || portraitError" class="text-danger px-2 py-1" role="alert">{{ photoError || portraitError }}</div>
+        <template v-if="count">
+            <WordMark v-if="editingMark" :title="editingMark.name" :settings="marks[editingMark.id]"
+                :save="value=>saveMark(editingMark.id,value)" @close="editingMark=null"/>
+            <div v-if="detected.length && (!values || variable)" class="d-flex flex-wrap gap-2 align-items-center border-top px-3 py-2">
+                <button v-if="variable" class="btn btn-sm btn-outline-primary" @click="randomize"><i class="bi bi-shuffle me-1"></i>Новый вариант</button>
+                <button v-if="!values" class="btn btn-sm btn-outline-secondary" @click="printPreview"><i class="bi bi-printer me-1"></i>Печать / PDF</button>
+                <span v-if="variable" class="text-secondary small">{{ values?'Этот вариант сохранится в документе.':'Для следующей печати будет выбран новый вариант.' }}</span>
+            </div>
+        </template>
+        <div v-if="hasEmployee && !values" class="border-top px-3 py-2 d-flex align-items-center gap-2 flex-wrap">
+            <button v-if="!preview" class="btn btn-sm btn-outline-primary" @click="preview=true">Проверить на сотруднике</button>
+            <template v-else>
+                <EmployeePreview @values="employee=$event"/>
+                <button class="btn btn-sm btn-outline-secondary" @click="preview=false;employee=null">Закрыть проверку</button>
+            </template>
+        </div>
+        <WorkOrderDialog v-if="dialog" compact icon="bi-sliders" :busy="saving"
+            :title="assigned(selected)?'Изменить действие':'Назначить действие'" @close="closeAction" @keydown.esc="closeAction">
+            <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+                <span class="fw-semibold">Поле</span>
+                <span class="field-label text-primary bg-primary-subtle rounded px-2 py-1" v-text="fieldLabel(selected)"></span>
+                <span v-if="occurrences>1" class="text-secondary">Для всех вхождений ({{ occurrences }})</span>
+            </div>
+            <div v-if="selectedPhoto" class="list-group">
+                <label v-for="option in photoOptions" :key="option.id" class="list-group-item list-group-item-action d-flex gap-2 p-3">
+                    <input type="radio" class="form-check-input" :disabled="saving" :value="option.id" v-model="draft" @change="source=option.id.split('.')[0]">
+                    <span><i class="bi text-primary me-2" :class="option.icon"></i><strong>{{ option.name }}</strong>
+                    <small class="d-block text-secondary">{{ option.hint }}</small></span>
+                </label>
+            </div>
+            <div v-else class="row g-2 mb-3">
+                <div v-for="group in groups" :key="group.id" class="col-6">
+                    <button class="source w-100 h-100 rounded-3 border text-start p-2" :class="source===group.id?'border-primary bg-primary-subtle':'bg-white'"
+                        :aria-pressed="source===group.id" :disabled="saving" @click="source=group.id; if(source==='system' && !draft.startsWith('system.'))draft='system.date'">
+                        <i class="bi text-primary me-2" :class="group.icon"></i><strong>{{ group.name }}</strong>
+                        <span class="d-block text-secondary small mt-1">{{ group.hint }}</span>
+                    </button>
+                </div>
+            </div>
+            <fieldset v-if="!selectedPhoto" :disabled="saving">
+                <legend class="fs-6 mb-2">Действие</legend>
+                <input v-if="source==='employee'" v-model="query" type="search" class="form-control form-control-sm mb-2" placeholder="Поиск по полям карточки" aria-label="Поиск по полям карточки">
+                <div class="list-group overflow-auto" style="max-height:36vh">
+                    <span v-if="!options.length" class="text-secondary p-2">Поле не найдено</span>
+                    <label v-for="option in options" :key="option.id" class="list-group-item list-group-item-action d-flex align-items-center gap-2 py-2">
+                        <input type="radio" v-model="draft" :value="option.id" class="form-check-input m-0">
+                        <span>{{ option.name }}</span><span class="text-secondary ms-auto small">{{ option.sample }}</span>
+                    </label>
+                </div>
+            </fieldset>
+            <div v-if="!selectedPhoto && validDraft && source==='system'" class="mt-3">
+                <label for="word-field-name" class="form-label fw-semibold mb-1">Наименование поля</label>
+                <input id="word-field-name" v-model="draftName" type="text" required maxlength="120" :disabled="saving"
+                    class="form-control form-control-sm" :class="{'is-invalid':draftName && !validName}"
+                    :placeholder="draft==='system.date'?'Например, Дата выдачи':'Например, Номер удостоверения'"
+                    aria-describedby="word-field-hint" @keydown.enter.prevent="applyAction(draft)">
+                <div class="invalid-feedback">Введите название без фигурных скобок.</div>
+                <div id="word-field-hint" class="form-text">Так поле будет называться при заполнении документа.</div>
+            </div>
+            <p class="text-secondary mt-2 mb-0"><i class="bi bi-info-circle me-1"></i>{{ hint }}</p>
+            <div v-if="saveError" class="alert alert-danger mt-2 mb-0 py-2" role="alert">{{ saveError }}</div>
+            <template #footer>
+                <button v-if="assigned(selected)" class="btn btn-sm btn-outline-danger me-auto" :disabled="saving" @click="applyAction('')">Снять действие</button>
+                <button class="btn btn-sm btn-outline-secondary" :disabled="saving" @click="closeAction">Отмена</button>
+                <button class="btn btn-sm btn-primary" :disabled="saving || !validDraft || !validName" @click="applyAction(draft)">
+                    <span v-if="saving" class="spinner-border spinner-border-sm"></span>
+                    {{ assigned(selected)?'Сохранить':'Назначить' }}
+                </button>
+            </template>
+        </WorkOrderDialog>
+        <div v-if="!error" class="position-relative">
+            <iframe ref="frame" title="Предпросмотр Word" sandbox="allow-same-origin allow-modals" :srcdoc="shell" @load="render"/>
+            <div v-if="!count" class="position-absolute top-50 start-50 translate-middle text-secondary" role="status">
+                <span class="spinner-border spinner-border-sm me-2"></span>Открываем Word…
+            </div>
+        </div>
+    </div>
+</template>
+
+<script setup>
+import {computed,onBeforeUnmount,ref,shallowRef,watch,watchEffect} from 'vue'
+import {defineAsyncComponent,nextTick} from 'vue'
+import {employeeFields} from './wordEmployee.js'
+import WorkOrderDialog from './Agreement/WorkOrderDialog.vue'
+import WordMark from './WordMark.vue'
+import {renderTemplate,readPhoto} from './wordPhotoFields.js'
+const editingMark=ref(null),detected=shallowRef([]),offsets=shallowRef({})
+const variable=computed(()=>detected.value.some(({id})=>{
+    const m=props.marks[id]
+    return m && ['x','y','angle'].some(key=>m[key+'From']!==m[key+'To'])
+}))
+const kinds=[{id:'signature',name:'Подпись',icon:'bi-pen'},{id:'stamp',name:'Печать',icon:'bi-patch-check'}]
+function saveMark(kind,value){
+    const marks={...props.marks}
+    if(value)marks[kind]=value
+    else delete marks[kind]
+    return props.saveActions(props.actions,props.fieldNames,marks)
+}
+let printed=false
+function randomize(){
+    printed=false
+    const next={}
+    for(const {id,images} of detected.value){
+        const m=props.marks[id] || {}
+        const pick=key=>{
+            const from=m[key+'From']??0,to=m[key+'To']??0
+            return from+(to-from)*Math.random()
+        }
+        const delta={x:pick('x'),y:pick('y'),angle:pick('angle')}
+        next[id]=delta
+        for(const img of images){
+            img.style.translate=delta.x+'mm '+delta.y+'mm'
+            img.style.rotate=delta.angle+'deg'
+        }
+    }
+    offsets.value=next
+}
+async function printPreview(){
+    // В некоторых браузерах после печати iframe событие afterprint не приходит.
+    if(printed){
+        randomize()
+        await nextTick()
+    }
+    printed=true
+    const win=frame.value.contentWindow
+    win.addEventListener('afterprint',randomize,{once:true})
+    win.print()
+}
+const EmployeePreview=defineAsyncComponent(()=>import('./WordEmployeePreview.vue'))
+const query=ref(''),preview=ref(false),employee=shallowRef(null)
+
+const props=defineProps({source:{type:Blob,required:true},values:Object,photoId:Number,marks:{type:Object,default:()=>({})},actions:Object,fieldNames:{type:Object,default:()=>({})},canAssign:Boolean,saveActions:Function})
+watch(()=>JSON.stringify(props.marks),randomize)
+function documentImages(){
+    const photos=new Map()
+    for(const {name} of photoFields.value){
+        const image=photoFor(name)
+        if(!image)throw Error('Заполните фото {{'+name.slice(6)+'}}.')
+        photos.set(name,image)
+    }
+    return {offsets:offsets.value,photos}
+}
+defineExpose({documentImages})
+const emit=defineEmits(['ready','photoReady'])
+const frame=ref(), scale=ref(1), fit=ref(false), count=ref(0), current=ref(1), error=ref('')
+// Шрифты и стили Word остаются внутри листа. Запрещены скрипты и загрузка внешних ресурсов.
+const shell=`<!doctype html><html lang="ru"><head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data: blob:; font-src data: blob:; base-uri 'none'; form-action 'none'">
+<style>
+html{background:#e9edf2;scrollbar-gutter:stable}
+body{margin:0;padding:16px}
+#pages .docx-wrapper{background:transparent;padding:0;width:max-content;min-width:100%;margin:auto}
+#pages section.docx{background:white;box-shadow:0 2px 9px #26395229;margin-bottom:16px}
+#pages a{pointer-events:none}
+#pages mark.brm-field{font:inherit;color:inherit;background:#dcecff;padding:0}
+#pages mark.brm-field.current{background:#ffdf80}
+@media screen{#pages img.brm-field.current{outline:2px solid #0d6efd;outline-offset:2px}}
+#pages p.brm-floating-images{white-space:nowrap}
+#pages p.brm-floating-images div{vertical-align:top}
+@media print{
+    @page{margin:0;size:auto}
+    html,body{background:white;padding:0;scrollbar-gutter:auto}
+    #pages{zoom:1!important}
+    #pages section.docx{box-shadow:none;margin:0;break-after:page}
+    #pages section.docx:last-child{break-after:auto}
+    #pages mark.brm-field,#pages .brm-field.current{background:transparent}
+}
+</style></head><body><div id="pages"></div></body></html>`
+let observer, disposed=false, started=false, widest=0, pages=[]
+const fields=shallowRef([]), selected=ref(''), hit=ref(0)
+const photoOptions=[
+    {id:'employee.photo',name:'Фото сотрудника',hint:'Из категории «Фото» в карточке сотрудника',icon:'bi-person-badge'},
+    {id:'system.photo',name:'Системное фото',hint:'Загрузка при создании документа',icon:'bi-upload'}
+]
+const isPhoto=key=>key.startsWith('photo:')
+const photoFields=computed(()=>fields.value.filter(field=>isPhoto(field.name)))
+const selectedPhoto=computed(()=>isPhoto(selected.value))
+const uploads=shallowRef(new Map()),portrait=shallowRef(null),photoError=ref('')
+const pendingFiles=new Map()
+function photoFor(key){
+    return props.actions?.[key]==='employee.photo'?portrait.value:uploads.value.get(key)
+}
+function release(image){
+    if(image)URL.revokeObjectURL(image.src)
+}
+async function uploadPhoto(key,event){
+    const file=event.target.files[0]
+    const version=Symbol()
+    pendingFiles.set(key,version)
+    release(uploads.value.get(key))
+    const next=new Map(uploads.value)
+    next.delete(key)
+    uploads.value=next
+    photoError.value=''
+    if(!file)return
+    try{
+        const image=await readPhoto(file)
+        if(pendingFiles.get(key)!==version)return release(image)
+        uploads.value=new Map(uploads.value).set(key,image)
+        emit('photoReady')
+    }catch(e){if(pendingFiles.get(key)===version)photoError.value=e.message}
+}
+onBeforeUnmount(()=>{
+    pendingFiles.clear()
+    uploads.value.forEach(release)
+})
+const portraitError=ref('')
+watch(()=>photoFields.value.some(f=>props.actions?.[f.name]==='employee.photo')?
+    (props.values?props.photoId:employee.value?.photoId):undefined,async(id,old,cleanup)=>{
+    portrait.value=null
+    portraitError.value=''
+    if(!id){
+        if(id===0)portraitError.value='В карточке сотрудника нет документа категории «Фото».'
+        return
+    }
+    const controller=new AbortController()
+    cleanup(()=>{controller.abort();release(portrait.value)})
+    try{
+        const {documentFileUrl,ensureFileAccess}=await import('../../utils/fileAccess')
+        await ensureFileAccess()
+        const res=await fetch(documentFileUrl(id),{signal:controller.signal})
+        if(!res.ok)throw Error()
+        const image=await readPhoto(await res.blob())
+        if(controller.signal.aborted)return release(image)
+        portrait.value=image
+        emit('photoReady')
+    }catch{if(!controller.signal.aborted)portraitError.value='Не удалось загрузить фото сотрудника.'}
+},{flush:'sync'})
+const hasEmployee=computed(()=>fields.value.some(f=>props.actions?.[f.name]?.startsWith('employee.')))
+watch(hasEmployee,visible=>{if(!visible){preview.value=false;employee.value=null}})
+// В шаблоне запоминаем действие, а дату и данные автора получаем при создании документа.
+const groups=[
+    {id:'system',name:'Системные',icon:'bi-gear',hint:'Дата или ввод от руки'},
+    {id:'employee',name:'Сотрудник',icon:'bi-person-badge',hint:'Данные из карточки'}
+]
+const choices=[
+    {id:'system.date',name:'Дата',sample:'ДД.ММ.ГГГГ'},
+    {id:'system.input',name:'Ввод от руки',sample:'Текст'},
+    ...employeeFields
+]
+const assigned=name=>(isPhoto(name)?photoOptions:choices).find(option=>option.id===props.actions?.[name])
+const savedName=key=>assigned(key)?.id.startsWith('system.') && Object.hasOwn(props.fieldNames,key)?props.fieldNames[key]:''
+const fieldLabel=name=>isPhoto(name)?(savedName(name) || assigned(name)?.name || "Фото")+" {{"+name.slice(6)+"}}":'{{'+(savedName(name) || assigned(name)?.name.toLocaleLowerCase('ru-RU') || name)+'}}'
+const draftName=ref('')
+const validName=computed(()=>selectedPhoto.value || source.value!=='system' || (!!draftName.value.trim() && !/[{}]/.test(draftName.value)))
+// Меняем только подпись в предпросмотре. Ключ поля и оригинальный DOCX сохраняются.
+watchEffect(()=>{
+    for(const field of fields.value){
+        if(isPhoto(field.name)){
+            const image=photoFor(field.name)
+            for(const [img] of field.hits){
+                img.src=image?.src || img.dataset.original
+                img.style.objectFit=image?'cover':''
+                img.title=fieldLabel(field.name)
+            }
+            continue
+        }
+        const label=props.values && Object.hasOwn(props.values,field.name)?props.values[field.name]:
+            assigned(field.name)?(employee.value?.[assigned(field.name).id] ?? fieldLabel(field.name)):null
+        for(const parts of field.hits){
+            parts.forEach((mark,i)=>{
+                mark.textContent=label===null?mark.dataset.original:(i===0?label:'')
+                mark.title='{{'+field.name+'}}'
+            })
+        }
+    }
+})
+const dialog=ref(false),saving=ref(false),saveError=ref(''),source=ref('system'),draft=ref('')
+const occurrences=computed(()=>fields.value.find(field=>field.name===selected.value)?.hits.length)
+const options=computed(()=>choices.filter(option=>option.id.startsWith(source.value+'.') &&
+    (source.value==='system' || option.name.toLowerCase().includes(query.value.trim().toLowerCase()))))
+const validDraft=computed(()=>(selectedPhoto.value?photoOptions:options.value).some(option=>option.id===draft.value))
+const hint=computed(()=>selectedPhoto.value?"Размер и расположение фотографии берутся из Word.":validDraft.value && draft.value.endsWith('.input')?'При создании документа пользователь введёт текст.':
+    source.value==='system'?'При создании документа пользователь выберет дату в календаре.':'Значение берётся из карточки выбранного сотрудника.')
+function openAction(){
+    query.value=''
+    draftName.value=savedName(selected.value)
+    draft.value=assigned(selected.value)?.id || (selectedPhoto.value?'employee.photo':'system.date')
+    source.value=draft.value.split('.')[0]
+    saveError.value=''
+    dialog.value=true
+}
+function closeAction(){
+    if(!saving.value)dialog.value=false
+}
+async function applyAction(action){
+    if(saving.value || !props.canAssign || (action && (!validDraft.value || !validName.value)))return
+    const next={...props.actions,[selected.value]:action}
+    const labels={...props.fieldNames,[selected.value]:draftName.value.trim()}
+    if(!action)delete next[selected.value]
+    if(!action.startsWith('system.') || !labels[selected.value])delete labels[selected.value]
+    saving.value=true
+    try{
+        await props.saveActions(next,labels)
+        dialog.value=false
+    }catch(e){
+        saveError.value=e.response?.status===409?'Шаблон уже изменён. Обновите страницу.':'Не удалось сохранить действие. Повторите попытку.'
+    }finally{saving.value=false}
+}
+function showField(field){
+    const doc=frame.value.contentDocument
+    doc.querySelectorAll('.brm-field.current').forEach(el=>el.classList.remove('current'))
+    hit.value=selected.value===field.name?(hit.value+1)%field.hits.length:0
+    selected.value=field.name
+    // У повторов общее значение, переключаем только место прокрутки.
+    field.hits.forEach(parts=>parts.forEach(el=>el.classList.add('current')))
+    const rect=field.hits[hit.value][0].getBoundingClientRect()
+    doc.defaultView.scrollBy({top:rect.top-doc.documentElement.clientHeight/2,left:rect.left-doc.documentElement.clientWidth/2,behavior:'smooth'})
+}
+
+// Word может разбить одно поле на несколько фрагментов с разными шрифтами.
+// Ищем в пределах абзаца, подсвечиваем только текст, сохраняя исходные стили.
+function detectFields(target){
+    const doc=target.ownerDocument
+    const index=new Map()
+    for(const paragraph of target.querySelectorAll('section.docx p')){
+        if(!paragraph.textContent.includes('{{'))continue
+        const walker=doc.createTreeWalker(paragraph,NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT)
+        const runs=[]
+        let text=''
+        for(let node=walker.nextNode();node;node=walker.nextNode()){
+            if(node.nodeType===Node.ELEMENT_NODE){
+                if(node.matches('br,p,img'))text+='\n'
+                continue
+            }
+            if(node.parentElement.closest('p')!==paragraph)continue
+            runs.push({node,start:text.length,end:text.length+node.length})
+            text+=node.data
+        }
+        let cursor=0
+        const slices=[]
+        for(const match of text.matchAll(/\{\{([^{}\r\n]+)\}\}/g)){
+            const name=match[1].trim()
+            if(!name)continue
+            if(!index.has(name))index.set(name,{name,hits:[]})
+            const parts=[]
+            index.get(name).hits.push(parts)
+            const end=match.index+match[0].length
+            while(cursor<runs.length && runs[cursor].end<=match.index)cursor++
+            for(let i=cursor;i<runs.length && runs[i].start<end;i++){
+                const run=runs[i]
+                if(!run.node.length)continue
+                const mark=doc.createElement('mark')
+                mark.className='brm-field'
+                parts.push(mark)
+                slices.push({node:run.node,from:Math.max(0,match.index-run.start),to:Math.min(end,run.end)-run.start,mark})
+            }
+        }
+        // С конца, чтобы индексы соседних полей в одном фрагменте оставались верными.
+        for(const {node,from,to,mark} of slices.reverse()){
+            if(to<node.length)node.splitText(to)
+            const part=from?node.splitText(from):node
+            mark.dataset.original=part.data
+            part.replaceWith(mark)
+            mark.append(part)
+        }
+    }
+    fields.value=[...index.values()]
+}
+function track(){
+    const center=frame.value.clientHeight/2
+    const index=pages.findIndex(page=>page.getBoundingClientRect().bottom>=center)
+    current.value=index<0?pages.length:index+1
+}
+function fitWidth(){
+    if(fit.value && widest)scale.value=Math.max(0.05,(frame.value.contentDocument.documentElement.clientWidth-34)/widest)
+}
+function zoom(step){
+    fit.value=false
+    scale.value=Math.min(3,Math.max(0.1,Math.round((scale.value+step)*10)/10))
+}
+watch(fit,fitWidth)
+watch(scale,(value,old)=>{
+    const doc=frame.value?.contentDocument
+    if(!doc || !pages.length)return
+    const top=doc.documentElement.scrollTop
+    doc.getElementById('pages').style.zoom=value
+    doc.documentElement.scrollTop=top*value/old
+    track()
+})
+async function render(){
+    const doc=frame.value?.contentDocument
+    const target=doc?.getElementById('pages')
+    if(!target || started)return
+    started=true
+    try{
+        const photos=await renderTemplate(props.source,target,{
+            renderAltChunks:false, useBase64URL:true, breakPages:true,
+            ignoreLastRenderedPageBreak:false, renderHeaders:true, renderFooters:true
+        })
+        if(disposed)return
+        pages=Array.from(target.querySelectorAll('.docx-wrapper > section.docx'))
+        if(!pages.length)throw Error()
+        // docx-preview выводит плавающие рисунки как inline-block. Перенос
+        // между ними смещает второй рисунок на высоту строки относительно абзаца.
+        for(const paragraph of target.querySelectorAll('section.docx td p')){
+            if(paragraph.textContent.trim() || paragraph.querySelector('br'))continue
+            const images=Array.from(paragraph.querySelectorAll('img'))
+            if(images.length>1 && images.every(({parentElement:{style}})=>
+                style.position==='relative' && style.width==='0px' && style.height==='0px')){
+                paragraph.classList.add('brm-floating-images')
+            }
+        }
+        detected.value=kinds.map(kind=>({...kind,images:target.querySelectorAll('img[data-word-mark="'+kind.id+'"]')}))
+            .filter(kind=>kind.images.length)
+        randomize()
+        detectFields(target)
+        fields.value=[...fields.value,...photos]
+        target.querySelectorAll('a').forEach(a=>a.removeAttribute('href'))
+        await Promise.all([...doc.images].map(image=>image.decode().catch(()=>{})))
+        await doc.fonts.ready
+        if(disposed)return
+        widest=Math.max(...pages.map(page=>page.offsetWidth))
+        count.value=pages.length
+        fit.value=doc.documentElement.clientWidth<widest+34
+        observer=new ResizeObserver(fitWidth)
+        observer.observe(frame.value)
+        doc.addEventListener('scroll',track,{passive:true})
+        emit('ready',fields.value.map(field=>field.name))
+    }catch{
+        if(!disposed)error.value='Не удалось открыть документ. Проверьте формат DOCX и защиту паролем.'
+    }
+}
+onBeforeUnmount(()=>{
+    disposed=true
+    observer?.disconnect()
+    frame.value?.contentDocument?.removeEventListener('scroll',track)
+})
+</script>
+
+<style scoped>
+.source{font-size:13px;color:var(--bs-body-color)}
+.source:hover{border-color:var(--bs-primary)!important}
+.field-label{overflow-wrap:anywhere;max-width:100%}
+.list-group-item{cursor:pointer}
+.fields{font-size:13px;max-height:9rem;overflow:auto}
+.fields button{font-size:13px;padding:.125rem .5rem;overflow-wrap:anywhere;max-width:100%}
+iframe{display:block;width:100%;height:clamp(340px,calc(100dvh - 275px),95dvh);border:0;background:#e9edf2}
+</style>
