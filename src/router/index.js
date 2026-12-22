@@ -82,6 +82,7 @@ const routes = [
   
   { path: '/users', name: 'users-all', component: UsersPage, meta:{requiresAuth: true} },
   { path: '/system', redirect: {name: 'system-notifications'} },
+  { path: '/company', name: 'company', component: () => import('../components/pages/CompanyPage.vue'), meta: {requiresAuth: true} },
   { path: '/system/notifications', name: 'system-notifications', component: () => import('../components/pages/SystemNotificationsPage.vue'), meta: {requiresAuth: true} },
   { path: '/activity-log', name: 'activity-log', component: () => import('../components/pages/ActivityLogPage.vue'), meta: {requiresAuth: true} }, // новый код chat: журнал действий из меню профиля
   { path: '/users/create', name: 'user-create', component: UserCreatePage, meta:{requiresAuth: true} },

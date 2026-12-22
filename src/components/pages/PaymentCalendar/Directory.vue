@@ -6,7 +6,7 @@ const {data,can,book,end,name,open}=inject('finance')
 </script>
 <template>
  <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
-  <strong>{{accounts?'Счета организации':'Статьи поступлений и расходов'}}</strong>
+  <strong class="text-break">{{accounts?'Счета · '+data.Company:'Статьи поступлений и расходов'}}</strong>
   <template v-if="can('manage')&&(!accounts||data.Balance)">
    <button class="btn btn-sm btn-outline-primary ms-auto" @click="open(accounts?'account':'category')">+ {{accounts?'Добавить счёт':'Добавить статью'}}</button>
    <button v-if="accounts&&data.Accounts.length" class="btn btn-sm btn-outline-secondary" @click="open('adjust')">Корректировка</button>
@@ -15,10 +15,10 @@ const {data,can,book,end,name,open}=inject('finance')
  </div>
  <div class="table-responsive border rounded"><table class="table table-sm mb-0">
  <template v-if="accounts">
-  <thead class="table-light"><tr><th>Счёт</th><th>Организация</th><th>Тип</th><th>Факт на {{date(data.Today)}}</th><th>Прогноз на {{date(end)}}</th><th></th></tr></thead>
+  <thead class="table-light"><tr><th>Счёт</th><th>Тип</th><th>Факт на {{date(data.Today)}}</th><th>Прогноз на {{date(end)}}</th><th></th></tr></thead>
   <tbody><tr v-for="a in data.Accounts" :key="a.ID">
    <td>{{a.Name}} {{a.Archived?'· Архив':''}}<small class="d-block text-secondary">{{a.Bank}} {{a.Number}}</small></td>
-   <td>{{a.Organization}}</td><td>{{a.Cash?'Наличные':'Банковский'}}</td>
+   <td>{{a.Cash?'Наличные':'Банковский'}}</td>
    <td>{{data.Balance?fmt(book.balance(a.ID,data.Today,false)):'—'}}</td><td>{{data.Balance?fmt(book.balance(a.ID,end,true)):'—'}}</td>
    <td><button v-if="can('manage')&&data.Balance" class="btn btn-sm btn-outline-primary" @click="open('account',a)">Изменить</button></td>
   </tr></tbody>

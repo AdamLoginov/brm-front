@@ -103,7 +103,7 @@ function unpay(v){
    </div>
    <template v-if="mode==='view'">
     <div>{{date(row.Date)}} · {{row.Status}} · {{row.Income?'Поступление':'Расход'}}</div>
-    <div v-for="k in ['Account','Agreement','Category','Supplier','Employee']" :key="k" class="col-sm-6">{{fields[k]}} · {{name(k,row[k])}}</div>
+    <div v-for="k in ['Account','Agreement','Category','Supplier']" :key="k" class="col-sm-6">{{fields[k]}} · {{name(k,row[k])}}</div>
     <div>{{row.Comment}}</div>
     <strong>История оплат</strong>
     <div v-if="!row.payments.length" class="text-secondary">Оплат пока нет</div>
@@ -116,7 +116,6 @@ function unpay(v){
    <label v-if="planned||['account','category'].includes(mode)" class="col-12">Наименование<input v-model.trim="draft.Name" required class="form-control form-control-sm"></label>
    <label v-if="planned||mode==='category'" class="col-sm-6">Тип<select v-model="draft.Income" class="form-select form-select-sm" :disabled="mode==='category'&&!!row.ID"><option :value="true">Поступление</option><option :value="false">Расход</option></select></label>
    <template v-if="mode==='account'">
-    <label class="col-sm-6">Организация<input v-model.trim="draft.Organization" class="form-control form-control-sm" required></label>
     <label class="col-sm-6">Тип<select class="form-select form-select-sm" v-model="draft.Cash" required><option :value="false">Банковский</option><option :value="true">Наличные</option></select></label>
     <template v-if="!draft.Cash"><label class="col-sm-6">Банк<input v-model="draft.Bank" class="form-control form-control-sm"></label><label class="col-sm-6">Номер счёта<input v-model="draft.Number" class="form-control form-control-sm"></label></template>
    </template>
@@ -129,7 +128,7 @@ function unpay(v){
    <label v-if="planned||paying||adjust||mode==='account'" class="col-sm-6">{{mode==='account'?'Начальный остаток':mode==='adjust'?'Изменение (+/−)':'Сумма'}}, ₽
     <input required inputmode="decimal" class="form-control form-control-sm" v-model="amount" :disabled="mode==='account'&&!!row.ID">
    </label>
-   <div v-for="k in planned?['Account','Agreement','Category','Supplier','Employee']:mode==='transfer'?['Account','Target']:paying||adjust?['Account']:[]" :key="k" class="col-sm-6">
+   <div v-for="k in planned?['Account','Agreement','Category','Supplier']:mode==='transfer'?['Account','Target']:paying||adjust?['Account']:[]" :key="k" class="col-sm-6">
     {{fields[k]||'Куда'}}
     <MultiSelect :options="choices(k)" :multiple="false" searchable plain-selection label-key="Name" :disabled="k==='Agreement'&&!!series" :model-value="draft[k]?[draft[k]]:[]" @update:model-value="draft[k]=$event[0]||0" placeholder="Выберите"/>
     <button v-if="draft[k]&&k!=='Account'&&!(k==='Agreement'&&series)" type="button" class="btn btn-link btn-sm p-0" @click="draft[k]=0">Очистить</button>

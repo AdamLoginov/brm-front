@@ -6,8 +6,8 @@ export const period=(m,n)=>iso(new Date(Date.UTC(+m.slice(0,4),+m.slice(5,7)-1+n
 export const key=p=>p.ID?'p'+p.ID:p.Series+'/'+p.Origin
 export const periods={day:'Ежедневно',week:'Еженедельно',month:'Ежемесячно',quarter:'Ежеквартально',year:'Ежегодно'}
 export const weekdays=['Вс','Пн','Вт','Ср','Чт','Пт','Сб']
-export const lists={Account:'Accounts',Agreement:'Agreements',Category:'Categories',Supplier:'Suppliers',Employee:'Employees',Organization:'Organizations',Type:'Types'}
-export const fields={Account:'Счёт',Agreement:'Договор',Category:'Статья',Supplier:'Контрагент',Employee:'Ответственный',Organization:'Организация',Type:'Тип'}
+export const lists={Account:'Accounts',Agreement:'Agreements',Category:'Categories',Supplier:'Suppliers',Type:'Types'}
+export const fields={Account:'Счёт',Agreement:'Договор',Category:'Статья',Supplier:'Контрагент',Type:'Тип'}
 export function cents(v){
  const s=String(v).replace(/\s/g,'').replace(',','.')
  if(!/^-?\d{1,11}(\.\d{1,2})?$/.test(s))throw Error('Введите сумму с точностью до копейки')
@@ -17,9 +17,9 @@ export function cents(v){
 export function ledger(data,filters){
  const {Today,Accounts,Plans,Payments,Adjustments}=data
  const accepts=(k,v)=>!filters[k]?.length||filters[k].includes(v)
- const accounts=Accounts.filter(a=>accepts('Account',a.ID)&&accepts('Organization',a.Organization))
+ const accounts=Accounts.filter(a=>accepts('Account',a.ID))
  const selected=new Set(accounts.map(a=>a.ID))
- const match=p=>['Agreement','Supplier','Employee','Category'].every(k=>accepts(k,p[k]))&&accepts('Type',p.Income?1:2)
+ const match=p=>['Agreement','Supplier','Category'].every(k=>accepts(k,p[k]))&&accepts('Type',p.Income?1:2)
  const events=[],rows=[],history=new Map()
  for(const a of Accounts)events.push({d:a.Date,id:a.ID,n:a.Opening})
  for(const a of Adjustments){

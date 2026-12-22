@@ -25,8 +25,7 @@ async function refresh(){
  try{
   const {data:v}=await api.get(path,{params:{through:through.value}})
   if(token!==sequence)return
-  for(const k of ['Accounts','Plans','Payments','Categories','Adjustments','Employees','Agreements','Suppliers','Series','Files'])v[k]??=[]
-  v.Organizations=[...new Set(v.Accounts.map(a=>a.Organization).filter(Boolean))].map(Name=>({ID:Name,Name}))
+  for(const k of ['Accounts','Plans','Payments','Categories','Adjustments','Agreements','Suppliers','Series','Files'])v[k]??=[]
   v.Types=[{ID:1,Name:'Поступление'},{ID:2,Name:'Расход'}]
   data.value=v
  }catch(e){if(token===sequence){data.value=null;error.value=e.response?.data||'Не удалось загрузить календарь'}}

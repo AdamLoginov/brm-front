@@ -11,8 +11,8 @@ function place(e){
 function choose(mode){
  menu.value.hidePopover()
  if(mode==='copy'){
-  const {Name,Account,Supplier,Employee,Category,Agreement,Income,Amount,Comment}=row
-  open('save',{Name,Account,Supplier,Employee,Category,Agreement,Income,Amount,Comment})
+  const {Name,Account,Supplier,Category,Agreement,Income,Amount,Comment}=row
+  open('save',{Name,Account,Supplier,Category,Agreement,Income,Amount,Comment})
  }else open(mode,row)
 }
 </script>
