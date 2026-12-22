@@ -3,6 +3,7 @@ import {computed, onMounted, ref} from 'vue'
 import api from '../../api'
 import {employeeRights} from '../../utils/agreementAccess'
 import Modal from './PaymentCalendar/Modal.vue'
+import MultiSelect from '../MultiSelect.vue'
 
 const company = ref(null)
 const draft = ref(null)
@@ -67,10 +68,31 @@ async function load() {
         loading.value = false
     }
 }
-function edit() {
+const directors = ref([])
+const loadingDirectors = ref(false)
+const directorError = ref('')
+function selectDirector(ids) {
+    const employee = directors.value.find(item => item.ID === ids[0])
+    draft.value.DirectorID = employee?.ID || 0
+    draft.value.Director = employee?.Name || ''
+    draft.value.Position = employee?.Position || ''
+}
+async function edit() {
     error.value = ''
     saved.value = false
     draft.value = {...company.value}
+    directors.value = []
+    directorError.value = ''
+    if (!employeeRights.value.view_employees || loadingDirectors.value) return
+    loadingDirectors.value = true
+    try {
+        const {data} = await api.get('/company', {params:{directors:1}})
+        directors.value = data
+    } catch {
+        directorError.value = 'Не удалось загрузить сотрудников'
+    } finally {
+        loadingDirectors.value = false
+    }
 }
 function close() {
     if (saving.value) return
@@ -181,7 +203,25 @@ onMounted(load)
                         <i class="bi text-primary" :class="'bi-'+group.icon" aria-hidden="true"></i>{{ group.title }}
                     </legend>
                     <div class="company-fields">
-                        <label v-for="key in group.keys" :key="key" :class="{'registration-field': ['INN','KPP','OGRN','OKPO'].includes(key)}">
+                        <template v-for="key in group.keys" :key="key">
+                        <div v-if="key==='Director'" class="director-field">
+                            <span id="director-label">Руководитель</span>
+                            <div v-if="employeeRights.view_employees" class="d-flex align-items-center gap-1 mt-1">
+                                <MultiSelect class="director-select" searchable plain-selection :multiple="false"
+                                    aria-labelledby="director-label" label-key="Name" :options="directors"
+                                    :disabled="saving || loadingDirectors || !directors.length"
+                                    :model-value="directors.some(d=>d.ID===draft.DirectorID)?[draft.DirectorID]:[]"
+                                    :placeholder="loadingDirectors?'Загрузка…':draft.Director || (directors.length?'Выберите сотрудника':'Нет сотрудников')"
+                                    search-placeholder="Поиск по ФИО" @update:model-value="selectDirector"/>
+                                <button v-if="draft.DirectorID" class="btn btn-sm btn-light" type="button" aria-label="Снять выбор руководителя" @click="selectDirector([])"><i class="bi bi-x-lg"></i></button>
+                            </div>
+                            <input v-else class="form-control form-control-sm mt-1" :value="draft.Director" readonly>
+                            <small v-if="directorError" class="text-danger">{{ directorError }}</small>
+                        </div>
+                        <label v-else-if="key==='Position'">Должность
+                            <input class="form-control form-control-sm mt-1 bg-light" readonly :value="draft.Position" :placeholder="draft.Director?'Не указана в карточке сотрудника':'—'">
+                        </label>
+                        <label v-else :class="{'registration-field': ['INN','KPP','OGRN','OKPO'].includes(key)}">
                             {{ labels[key] }}<span v-if="key==='Name'" class="text-danger"> *</span>
                             <input class="form-control form-control-sm mt-1" v-model.trim="draft[key]" :name="key"
                                 :type="key==='Email'?'email':key==='Phone'?'tel':'text'"
@@ -189,6 +229,7 @@ onMounted(load)
                                 :pattern="sizes[key]?'[0-9]{'+sizes[key]+'}':undefined"
                                 :placeholder="sizes[key]?sizes[key]+' цифр':''" :required="key==='Name'">
                         </label>
+                        </template>
                     </div>
                 </fieldset>
             </form>
@@ -235,7 +276,9 @@ h3,legend {font-size:14px}
 .company-groups fieldset {padding:14px 16px 16px}
 .company-groups legend {margin-bottom:12px}
 .company-fields {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px}
-.company-fields label {grid-column:span 2;font-weight:500;color:var(--bs-secondary-color)}
+.company-fields label,.director-field {grid-column:span 2;font-weight:500;color:var(--bs-secondary-color)}
+.director-select {min-width:0;flex:1}
+.director-select :deep(.multi-select-control) {min-height:33px;font-size:13px;font-weight:400}
 .company-fields .registration-field {grid-column:span 1}
 .company-fields input {font-size:13px;font-variant-numeric:tabular-nums;min-height:33px}
 @media(max-width:700px){
