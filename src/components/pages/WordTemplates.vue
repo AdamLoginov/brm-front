@@ -22,10 +22,8 @@
                                 <div class="dropdown-menu dropdown-menu-end shadow-sm">
                                     <RouterLink class="dropdown-item" :to="link(row)">Открыть</RouterLink>
                                     <button class="dropdown-item" @click="download(row)">Скачать оригинал Word</button>
-                                    <template v-if="row.author_id===user">
-                                        <RouterLink class="dropdown-item" :to="{...link(row),query:{replace:1}}">Заменить файл</RouterLink>
-                                        <button class="dropdown-item text-danger" @click="remove(row)">Удалить</button>
-                                    </template>
+                                    <RouterLink class="dropdown-item" :to="{...link(row),query:{replace:1}}">Заменить файл</RouterLink>
+                                    <button class="dropdown-item text-danger" @click="remove(row)">Удалить</button>
                                 </div>
                             </div>
                         </td>
@@ -54,7 +52,7 @@
                 <span class="text-secondary">DOCX до 16 МБ</span>
             </button>
             <WordPages v-else-if="original" :key="revision" :source="original" :actions="actions" :field-names="fieldNames"
-                :marks="marks" :can-assign="creating || item?.author_id===user" :save-actions="saveActions" @ready="onReady"/>
+                :marks="marks" can-assign :save-actions="saveActions" @ready="onReady"/>
         </template>
     </section>
 </template>
@@ -70,7 +68,7 @@ const listing=route.name==='document-templates', creating=route.name==='template
 const editing=creating || route.query.replace==='1'
 const root='/word-templates', path=root+'/'+route.params.templateId
 const link=row=>({name:'template-view',params:{templateId:row.ID}})
-const rows=ref([]), user=ref(), item=ref(), picker=ref(), name=ref(''), over=ref(false)
+const rows=ref([]), item=ref(), picker=ref(), name=ref(''), over=ref(false)
 const busy=ref(''), error=ref(''), original=shallowRef(), ready=ref(false), revision=ref(0)
 const actions=ref({})
 const fieldNames=ref({})
@@ -108,7 +106,6 @@ onMounted(()=>{
     if(creating)return
     run('Загрузка…',async()=>{
         const {data}=await api.get(listing?root:path,{signal})
-        user.value=data.user
         if(listing){rows.value=data.items;return}
         item.value=data.item
         actions.value=data.item.actions || {}

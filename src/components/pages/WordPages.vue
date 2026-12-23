@@ -8,7 +8,7 @@
             <span v-if="count" class="text-secondary ms-2">Страница {{ current }} из {{ count }}</span>
         </div>
         <div v-if="error" class="alert alert-danger m-3" role="alert">{{ error }}</div>
-        <div v-if="count && !error && !values" class="fields border-top d-flex align-items-center gap-2 flex-wrap px-3 py-2">
+        <div v-if="count && !error && !values && !readOnly" class="fields border-top d-flex align-items-center gap-2 flex-wrap px-3 py-2">
             <span class="fw-semibold">Поля для замены <span class="text-secondary">{{ toolbarFields.length }}</span></span>
             <span v-if="prototypes.length" class="badge text-primary bg-primary-subtle"><i class="bi bi-table"></i> Таблиц со строками: {{ prototypes.length }}</span>
             <span v-if="!fields.length" class="text-secondary">В документе нет заполненных обозначений в двойных фигурных скобках.</span>
@@ -197,7 +197,7 @@ async function printPreview(){
 const EmployeePreview=defineAsyncComponent(()=>import('./WordEmployeePreview.vue'))
 const query=ref(''),preview=ref(false),employee=shallowRef(null)
 
-const props=defineProps({source:{type:Blob,required:true},values:Object,tableValues:Object,photoId:Number,initialPhotos:Map,initialOffsets:Object,marks:{type:Object,default:()=>({})},actions:Object,fieldNames:{type:Object,default:()=>({})},canAssign:Boolean,saveActions:Function})
+const props=defineProps({source:{type:Blob,required:true},readOnly:Boolean,values:Object,tableValues:Object,photoId:Number,initialPhotos:Map,initialOffsets:Object,marks:{type:Object,default:()=>({})},actions:Object,fieldNames:{type:Object,default:()=>({})},canAssign:Boolean,saveActions:Function})
 watch(()=>JSON.stringify(props.marks),randomize)
 function documentImages(){
     const photos=new Map()
@@ -510,13 +510,15 @@ async function render(){
                 paragraph.classList.add('brm-floating-images')
             }
         }
-        detected.value=kinds.map(kind=>({...kind,images:target.querySelectorAll('img[data-word-mark="'+kind.id+'"]')}))
-            .filter(kind=>kind.images.length)
-        randomize(true)
-        detectFields(target)
-        prototypes.value=inspectRows(fields.value,props.actions,props.fieldNames)
-        emit('tables',prototypes.value.map(({id,columns})=>({id,columns})))
-        fields.value=[...fields.value,...photos]
+        if(!props.readOnly){
+            detected.value=kinds.map(kind=>({...kind,images:target.querySelectorAll('img[data-word-mark="'+kind.id+'"]')}))
+                .filter(kind=>kind.images.length)
+            randomize(true)
+            detectFields(target)
+            prototypes.value=inspectRows(fields.value,props.actions,props.fieldNames)
+            emit('tables',prototypes.value.map(({id,columns})=>({id,columns})))
+            fields.value=[...fields.value,...photos]
+        }
         target.querySelectorAll('a').forEach(a=>a.removeAttribute('href'))
         await Promise.all([...doc.images].map(image=>image.decode().catch(()=>{})))
         await doc.fonts.ready

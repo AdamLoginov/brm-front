@@ -12,7 +12,9 @@
                 <thead class="table-light"><tr><th>№</th><th>Документ</th><th>Шаблон</th><th>Дата создания</th><th></th></tr></thead>
                 <tbody>
                     <tr v-for="(row,i) in rows" :key="row.ID">
-                        <td>{{ i+1 }}</td><td class="fw-semibold">{{ row.name }}</td><td>{{ row.template }}</td>
+                        <td>{{ i+1 }}</td>
+                        <td><button type="button" class="btn btn-link p-0 border-0 text-start fw-semibold document-link" aria-haspopup="dialog" @click="viewDocument(row)">{{ row.name }}</button></td>
+                        <td>{{ row.template }}</td>
                         <td>{{ new Date(row.CreatedAt).toLocaleString('ru-RU') }}</td>
                         <td class="text-end">
                             <div class="dropdown">
@@ -34,6 +36,11 @@
             </table>
         </div>
     </section>
+    <WorkOrderDialog v-if="viewer" wide :title="viewer.name" icon="bi-file-earmark-word" @close="closeViewer">
+        <div v-if="viewer.error" class="alert alert-danger mb-0" role="alert">{{ viewer.error }}</div>
+        <WordPages v-else-if="viewer.file" :source="viewer.file" read-only/>
+        <div v-else class="text-center text-secondary p-4" role="status">Открываем документ…</div>
+    </WorkOrderDialog>
     <WorkOrderDialog v-if="active" title="Удалить документ?" :busy="saving" @close="dismiss">
         <div v-if="actionError" class="alert alert-danger" role="alert">{{ actionError }}</div>
         <p class="mb-0 text-break">Документ «{{ active.name }}» будет удалён из списка. Шаблон сохранится.</p>
@@ -350,21 +357,42 @@ async function copyDocument(row){
         error.value='Не удалось создать копию документа. Обновите список и повторите попытку.'
     }finally{copying.value=false}
 }
+async function filledDocument(row,signal){
+    const path=root+'/'+row.ID
+    const {data:{state,item:record}}=await api.get(path+'/edit',{signal})
+    const file=async suffix=>(await api.get(path+suffix,{responseType:'blob',signal})).data
+    if(state?.version!==2)return {record,data:await file('/word')}
+    const original=await file('/source')
+    const photos=await savedPhotos(state,file)
+    try{
+        const data=await makeDocument(original,state.values,state.offsets,photos,state.tableValues)
+        return {record,data}
+    }finally{releasePhotos(photos)}
+}
+const viewer=shallowRef(null)
+let viewRequest
+function closeViewer(){
+    viewRequest?.abort()
+    viewer.value=null
+}
+onBeforeUnmount(closeViewer)
+async function viewDocument(row){
+    viewRequest?.abort()
+    viewRequest=new AbortController()
+    const {signal}=viewRequest
+    viewer.value={name:row.name}
+    try{
+        const {record,data}=await filledDocument(row,signal)
+        if(!signal.aborted)viewer.value={name:record.name,file:data}
+    }catch{
+        if(!signal.aborted)viewer.value={name:row.name,error:'Не удалось открыть документ.'}
+    }
+}
 async function download(row){
     error.value=''
     downloading.value=row.ID
     try{
-        const path=root+'/'+row.ID
-        const {data:{state,item:record}}=await api.get(path+'/edit')
-        const file=async suffix=>(await api.get(path+suffix,{responseType:'blob'})).data
-        let data
-        if(state?.version===2){
-            const original=await file('/source')
-            const photos=await savedPhotos(state,file)
-            try{
-                data=await makeDocument(original,state.values,state.offsets,photos,state.tableValues)
-            }finally{releasePhotos(photos)}
-        }else data=await file('/word')
+        const {record,data}=await filledDocument(row)
         const link=document.createElement('a')
         link.href=URL.createObjectURL(data)
         link.download=record.name+'.docx'
@@ -377,6 +405,7 @@ async function download(row){
 
 <style scoped>
 .documents,.dropdown-item{font-size:13px}
+.document-link{font-size:inherit;overflow-wrap:anywhere}
 td,th{padding:.5rem}
 td:nth-child(2),td:nth-child(3){min-width:9rem;overflow-wrap:anywhere}
 </style>
