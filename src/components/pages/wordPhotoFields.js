@@ -1,6 +1,14 @@
+import { layoutFixedTables } from './wordFixedTables'
+
 const ns='http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const drawing='http://schemas.openxmlformats.org/drawingml/2006'
 const first=(node,uri,name)=>node.getElementsByTagNameNS(uri,name)[0]
+
+export function markTitle(id){
+    const match=/^(signature|stamp)(\d*)$/.exec(id)
+    if(!match)return ''
+    return (match[1]==='signature'?'Подпись':'Печать')+(match[2]?' '+match[2]:'')
+}
 
 export function drawings(xml){
     const result=[]
@@ -12,8 +20,8 @@ export function drawings(xml){
         const picture=first(box,drawing+'/picture','cNvPr')
         const description=info.getAttribute('descr') || picture?.getAttribute('descr')
         const label=description?.trim().match(/^\{\{([^{}\r\n]+)\}\}$/)?.[1].trim()
-        const name=label?.toLowerCase()
-        const kind=name==='подпись'?'signature':name==='печать'?'stamp':null
+        const mark=label?.toLowerCase().match(/^(подпись|печать)\s*(\d*)$/)
+        const kind=mark?(mark[1]==='подпись'?'signature':'stamp')+mark[2]:null
         result.push({box,kind,info,picture,blip,id,extent:first(box,drawing+'/wordprocessingDrawing','extent'),key:kind || (label?'photo:'+label:null)})
     }
     return result
@@ -24,7 +32,7 @@ export function placeMarks(doc,offsets){
     const wp=drawing+'/wordprocessingDrawing'
     for(const {box,kind,info,picture} of drawings(doc)){
         if(!kind)continue
-        const title=kind==='signature'?'Подпись':'Печать'
+        const title=markTitle(kind)
         const delta=offsets[kind] || {}
         for(const [axis,mm] of [['positionH',delta.x],['positionV',delta.y]]){
             if(!mm)continue
@@ -101,10 +109,10 @@ export async function renderTemplate(source,target,options){
             if(element.type==='image'){
                 const entry=byId.get(element.src)?.shift()
                 const key=entry?.key
-                if(key){
+                const floating=entry?.box.localName==='anchor' &&
+                    !!first(entry.box,drawing+'/wordprocessingDrawing','wrapNone')
+                if(key || floating){
                     const className='brm-photo-'+slots.length
-                    const floating=entry.box.localName==='anchor' &&
-                        !!first(entry.box,drawing+'/wordprocessingDrawing','wrapNone')
                     const behind=['1','true'].includes(entry.box.getAttribute('behindDoc'))
                     slots.push({key,className,floating,behind})
                     element.className=className
@@ -119,10 +127,10 @@ export async function renderTemplate(source,target,options){
     const result=new Map()
     for(const {key,className,floating,behind} of slots){
         const images=target.querySelectorAll('img.'+className)
-        if(!images.length)throw Error('Не удалось найти фото в предпросмотре')
-        if(key==='signature'||key==='stamp'){
+        if(key && !images.length)throw Error('Не удалось найти фото в предпросмотре')
+        if(markTitle(key) || floating){
             for(const image of images){
-                image.dataset.wordMark=key
+                if(markTitle(key))image.dataset.wordMark=key
                 const holder=image.parentElement
                 const paragraph=image.closest('p')
                 if(!floating || !paragraph || holder.tagName!=='DIV')continue
@@ -135,7 +143,7 @@ export async function renderTemplate(source,target,options){
                 holder.style.zIndex=behind?'-1':'1'
                 holder.style.pointerEvents='none'
             }
-            continue
+            if(!key || markTitle(key))continue
         }
         if(!result.has(key))result.set(key,{name:key,hits:[]})
         for(const img of images){
@@ -144,6 +152,7 @@ export async function renderTemplate(source,target,options){
             result.get(key).hits.push([img])
         }
     }
+    layoutFixedTables(doc.documentPart._xmlDocument,target)
     return [...result.values()]
 }
 

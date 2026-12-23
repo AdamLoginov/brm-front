@@ -149,7 +149,7 @@ import {employeeFields} from './wordEmployee.js'
 import WorkOrderDialog from './Agreement/WorkOrderDialog.vue'
 import {inspectRows,displayRows} from './wordTableRows.js'
 import WordMark from './WordMark.vue'
-import {renderTemplate,readPhoto} from './wordPhotoFields.js'
+import {renderTemplate,readPhoto,markTitle} from './wordPhotoFields.js'
 import {dateGroups,datePart,datePiece} from './wordDateParts.js'
 import WordDateInput from './WordDateInput.vue'
 const editingMark=ref(null),detected=shallowRef([]),offsets=shallowRef({})
@@ -157,7 +157,15 @@ const variable=computed(()=>detected.value.some(({id})=>{
     const m=props.marks[id]
     return m && ['x','y','angle'].some(key=>m[key+'From']!==m[key+'To'])
 }))
-const kinds=[{id:'signature',name:'Подпись',icon:'bi-pen'},{id:'stamp',name:'Печать',icon:'bi-patch-check'}]
+function detectedMarks(target){
+    const groups=new Map()
+    for(const image of target.querySelectorAll('img[data-word-mark]')){
+        const id=image.dataset.wordMark
+        if(!groups.has(id))groups.set(id,{id,name:markTitle(id),icon:id.startsWith('signature')?'bi-pen':'bi-patch-check',images:[]})
+        groups.get(id).images.push(image)
+    }
+    return [...groups.values()].sort((a,b)=>a.id.localeCompare(b.id,'en',{numeric:true}))
+}
 function saveMark(kind,value){
     const marks={...props.marks}
     if(value)marks[kind]=value
@@ -511,8 +519,7 @@ async function render(){
             }
         }
         if(!props.readOnly){
-            detected.value=kinds.map(kind=>({...kind,images:target.querySelectorAll('img[data-word-mark="'+kind.id+'"]')}))
-                .filter(kind=>kind.images.length)
+            detected.value=detectedMarks(target)
             randomize(true)
             detectFields(target)
             prototypes.value=inspectRows(fields.value,props.actions,props.fieldNames)

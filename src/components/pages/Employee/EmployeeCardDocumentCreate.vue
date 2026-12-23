@@ -47,6 +47,10 @@
                 <div v-if="uploadError" class="alert alert-danger py-2 mt-2 mb-0" role="alert">{{ uploadError }}</div>
             </section>
             <footer class="document-form-footer">
+                <label class="form-check form-switch me-auto mb-0 align-self-center">
+                    <input v-model="caution" class="form-check-input" type="checkbox" role="switch" :disabled="isSubmit">
+                    <span class="form-check-label">Осторожно</span>
+                </label>
                 <router-link :to="{name:'employee-card-detail',params:{id:route.params.id}}" class="btn btn-outline-secondary btn-sm">К карточке</router-link> <!-- новый код chat: корректное имя маршрута -->
                 <button class="btn btn-primary btn-sm" type="submit" :disabled="isSubmit || !files.length || formData.category_employee_document_id === 'no'"><span v-if="isSubmit" class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span><i v-else class="bi bi-cloud-arrow-up me-1" aria-hidden="true"></i>{{ isSubmit ? 'Загрузка…' : 'Загрузить' }}</button>
             </footer>
@@ -72,6 +76,7 @@ const formData = reactive({
 
 const categorys = ref([]);
 // новый код chat: категории без надкатегории идут последними
+const caution=ref(false);
 const expiresOn=ref('');
 const requiresExpiry=computed(()=>categorys.value.find(c=>c.ID===formData.category_employee_document_id)?.has_expiry);
 const categoryGroups = computed(() => {
@@ -160,11 +165,13 @@ const SendEmail = async()=>{
         for (const file of [...files.value]) {
             const payload = new FormData();
             if(requiresExpiry.value) payload.append('expires_on',expiresOn.value);
+            payload.append('caution',String(caution.value));
             payload.append('category_employee_document_id', formData.category_employee_document_id);
             payload.append('file', file.source);
             await api.post(`/employeescard/${route.params.id}/document/create`, payload);
             files.value = files.value.filter(item => item.id !== file.id);
         }
+        caution.value=false;
         expiresOn.value=""; formData.category_employee_document_id = "no";
     }catch(err){
         const reason = typeof err.response?.data === 'string' ? err.response.data : 'Попробуйте ещё раз.';
