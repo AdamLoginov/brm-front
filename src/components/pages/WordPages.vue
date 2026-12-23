@@ -165,7 +165,7 @@ function saveMark(kind,value){
     return props.saveActions(props.actions,props.fieldNames,marks)
 }
 let printed=false
-function randomize(){
+function randomize(initial=false){
     printed=false
     const next={}
     for(const {id,images} of detected.value){
@@ -174,7 +174,7 @@ function randomize(){
             const from=m[key+'From']??0,to=m[key+'To']??0
             return from+(to-from)*Math.random()
         }
-        const delta={x:pick('x'),y:pick('y'),angle:pick('angle')}
+        const delta=(initial===true && props.initialOffsets?.[id]) || {x:pick('x'),y:pick('y'),angle:pick('angle')}
         next[id]=delta
         for(const img of images){
             img.style.translate=delta.x+'mm '+delta.y+'mm'
@@ -197,7 +197,7 @@ async function printPreview(){
 const EmployeePreview=defineAsyncComponent(()=>import('./WordEmployeePreview.vue'))
 const query=ref(''),preview=ref(false),employee=shallowRef(null)
 
-const props=defineProps({source:{type:Blob,required:true},values:Object,tableValues:Object,photoId:Number,marks:{type:Object,default:()=>({})},actions:Object,fieldNames:{type:Object,default:()=>({})},canAssign:Boolean,saveActions:Function})
+const props=defineProps({source:{type:Blob,required:true},values:Object,tableValues:Object,photoId:Number,initialPhotos:Map,initialOffsets:Object,marks:{type:Object,default:()=>({})},actions:Object,fieldNames:{type:Object,default:()=>({})},canAssign:Boolean,saveActions:Function})
 watch(()=>JSON.stringify(props.marks),randomize)
 function documentImages(){
     const photos=new Map()
@@ -244,10 +244,10 @@ const photoOptions=[
 const isPhoto=key=>key.startsWith('photo:')
 const photoFields=computed(()=>fields.value.filter(field=>isPhoto(field.name)))
 const selectedPhoto=computed(()=>isPhoto(selected.value))
-const uploads=shallowRef(new Map()),portrait=shallowRef(null),photoError=ref('')
+const uploads=shallowRef(new Map(props.initialPhotos)),portrait=shallowRef(null),photoError=ref('')
 const pendingFiles=new Map()
 function photoFor(key){
-    return props.actions?.[key]==='employee.photo'?portrait.value:uploads.value.get(key)
+    return props.actions?.[key]==='employee.photo'&& props.photoId!==undefined?portrait.value:uploads.value.get(key)
 }
 function release(image){
     if(image)URL.revokeObjectURL(image.src)
@@ -512,7 +512,7 @@ async function render(){
         }
         detected.value=kinds.map(kind=>({...kind,images:target.querySelectorAll('img[data-word-mark="'+kind.id+'"]')}))
             .filter(kind=>kind.images.length)
-        randomize()
+        randomize(true)
         detectFields(target)
         prototypes.value=inspectRows(fields.value,props.actions,props.fieldNames)
         emit('tables',prototypes.value.map(({id,columns})=>({id,columns})))

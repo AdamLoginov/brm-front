@@ -14,9 +14,9 @@ import api from '../../api'
 import {employeeValues,fullName} from './wordEmployee.js'
 
 import {employeeRights} from '../../utils/agreementAccess'
-defineProps({filling:Boolean})
+const props=defineProps({filling:Boolean,initialId:Number})
 const emit=defineEmits(['values'])
-const selection=ref([]),people=ref([]),loading=ref(true),error=ref('')
+const selection=ref(props.initialId?[props.initialId]:[]),people=ref([]),loading=ref(true),error=ref('')
 onMounted(async()=>{
     try{
         const {data}=await api.get('/employee-options')
@@ -50,7 +50,7 @@ watch(()=>selection.value[0],async(id,previous,onCleanup)=>{
             delete values['employee.salary_rate']
             delete values['employee.monthly_salary_kopecks']
         }
-        if(!signal.aborted)emit('values',{...values,photoId:photo?.ID || 0})
+        if(!signal.aborted)emit('values',{...values,employeeId:id,photoId:photo?.ID || 0})
     }catch(e){
         if(!signal.aborted)error.value=e.response?.status===403?'Нет доступа к карточке.':'Не удалось загрузить карточку.'
     }finally{if(!signal.aborted)loading.value=false}

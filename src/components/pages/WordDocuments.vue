@@ -17,14 +17,15 @@
                         <td class="text-end">
                             <div class="dropdown">
                                 <button class="btn btn-sm border-0 bg-transparent text-secondary" data-bs-toggle="dropdown" data-bs-config='{"popperConfig":{"strategy":"fixed"}}'
-                                    :aria-label="'Действия с документом «'+row.name+'»'" aria-expanded="false" :disabled="downloading===row.ID">
+                                    :aria-label="'Действия с документом «'+row.name+'»'" aria-expanded="false">
                                     <i class="bi bi-three-dots-vertical"></i>
                                 </button>
                                 <div class="dropdown-menu dropdown-menu-end shadow-sm">
-                                    <button class="dropdown-item" @click="download(row)"><i class="bi bi-download me-2"></i>Скачать Word</button>
-                                    <button class="dropdown-item" @click="manage(row,false)"><i class="bi bi-pencil me-2"></i>Изменить</button>
+                                    <button class="dropdown-item" :disabled="downloading===row.ID" @click="download(row)"><i class="bi bi-download me-2"></i>Скачать Word</button>
+                                    <button class="dropdown-item" @click="edit(row)"><i class="bi bi-pencil me-2"></i>Изменить</button>
+                                    <button class="dropdown-item" :disabled="copying" @click="copyDocument(row)"><i class="bi bi-files me-2"></i>Сделать копию</button>
                                     <hr class="dropdown-divider">
-                                    <button class="dropdown-item text-danger" @click="manage(row,true)"><i class="bi bi-trash me-2"></i>Удалить</button>
+                                    <button class="dropdown-item text-danger" @click="manage(row)"><i class="bi bi-trash me-2"></i>Удалить</button>
                                 </div>
                             </div>
                         </td>
@@ -33,40 +34,40 @@
             </table>
         </div>
     </section>
-    <WorkOrderDialog v-if="active" :title="deleting?'Удалить документ?':'Изменить документ'" :busy="saving" @close="dismiss">
+    <WorkOrderDialog v-if="active" title="Удалить документ?" :busy="saving" @close="dismiss">
         <div v-if="actionError" class="alert alert-danger" role="alert">{{ actionError }}</div>
-        <p v-if="deleting" class="mb-0 text-break">Документ «{{ active.name }}» будет удалён из списка. Шаблон сохранится.</p>
-        <form v-else id="edit-word-document" @submit.prevent="applyAction">
-            <label class="form-label" for="document-name">Название документа</label>
-            <input id="document-name" v-model="draftName" class="form-control form-control-sm mb-3" required maxlength="150" :disabled="saving">
-            <label class="form-label" for="document-file">Заменить файл Word</label>
-            <input id="document-file" type="file" accept=".docx" class="form-control form-control-sm" :disabled="saving" @change="replacement=$event.target.files[0]">
-            <div class="form-text">Выберите DOCX до 32 МБ или оставьте поле пустым, чтобы сохранить текущий файл.</div>
-        </form>
+        <p class="mb-0 text-break">Документ «{{ active.name }}» будет удалён из списка. Шаблон сохранится.</p>
         <template #footer>
             <button class="btn btn-sm btn-outline-secondary" :disabled="saving" @click="dismiss">Отмена</button>
-            <button v-if="deleting" class="btn btn-sm btn-danger" :disabled="saving" @click="applyAction">Удалить</button>
-            <button v-else type="submit" form="edit-word-document" class="btn btn-sm btn-primary"
-                :disabled="saving || !draftName.trim() || (!replacement && draftName.trim()===active.name)">Сохранить</button>
+            <button class="btn btn-sm btn-danger" :disabled="saving" @click="applyAction">Удалить</button>
         </template>
     </WorkOrderDialog>
-    <WorkOrderDialog v-if="opened" wide title="Новый документ" icon="bi-file-earmark-plus" :busy="saving" @close="close">
+    <WorkOrderDialog v-if="opened" wide :title="editing?'Изменить документ':'Новый документ'" :icon="editing?'bi-pencil':'bi-file-earmark-plus'" :busy="saving" @close="close">
         <div class="row g-3">
             <div class="col-lg-4">
                 <fieldset class="d-grid gap-3" :disabled="saving">
-                    <label>Шаблон
-                        <select v-model="selected" class="form-select form-select-sm mt-1" @change="selectTemplate">
-                            <option :value="null" disabled>Выберите шаблон</option>
-                            <option v-for="t in templates" :key="t.ID" :value="t.ID">{{ t.name }}</option>
-                        </select>
-                    </label>
+                    <div v-if="editing">Шаблон
+                        <input class="form-control form-control-sm mt-1" :value="editing.template" disabled>
+                    </div>
+                    <div v-else>Шаблон
+                        <MultiSelect class="mt-1" :options="templates" value-key="ID" label-key="name"
+                            :multiple="false" portal plain-selection searchable :disabled="saving || !templates.length"
+                            placeholder="Выберите шаблон" search-placeholder="Поиск по названию шаблона"
+                            :model-value="selected===null?[]:[selected]" @update:model-value="selectTemplate"/>
+                    </div>
                     <template v-if="item">
                         <label>Название документа
                             <input v-model="name" class="form-control form-control-sm mt-1" maxlength="150">
                         </label>
+                        <div v-if="editing && !restored" class="alert alert-secondary small mb-0">
+                            Для этого документа сохранён готовый файл Word. Можно изменить название или заменить файл.
+                        </div>
+                        <label v-if="editing && !restored">Заменить файл целиком (необязательно)
+                            <input type="file" accept=".docx" class="form-control form-control-sm mt-1" @change="replacement=$event.target.files[0]">
+                        </label>
                         <div v-if="needsEmployee">
                             <div class="fw-semibold mb-1">Сотрудник</div>
-                            <WordEmployeePreview :key="item.ID" filling @values="employee=$event"/>
+                            <WordEmployeePreview :key="item.ID" filling :initial-id="restored?.person?.employeeId" @values="employee=$event"/>
                         </div>
                         <div v-if="inputs.length" class="border-top pt-3 d-grid gap-2">
                             <strong>Данные документа</strong>
@@ -85,7 +86,7 @@
             </div>
             <div class="col-lg-8">
                 <div v-if="pending" class="p-4 text-secondary" role="status">Загрузка…</div>
-                <WordPages v-else-if="source" ref="preview" :source="source" :actions="item.actions" :values="values"
+                <WordPages v-else-if="source" ref="preview" :initial-photos="initialPhotos" :initial-offsets="restored?.offsets" :source="source" :actions="item.actions" :values="values"
                     :field-names="item.field_names || {}" :table-values="tableValues" @tables="initTables"
                     :photo-id="employee?.photoId" :marks="item.marks || {}" @ready="fields=$event"
                     @photo-ready="failure=''"/>
@@ -100,7 +101,7 @@
             <button class="btn btn-sm btn-outline-secondary" :disabled="saving" @click="close">Отмена</button>
             <button class="btn btn-sm btn-primary" :disabled="!canCreate || saving" @click="create">
                 <span v-if="saving" class="spinner-border spinner-border-sm"></span>
-                {{ saving?'Создаём…':'Создать документ' }}
+                {{ saving?'Сохранение…':editing?'Сохранить изменения':'Создать документ' }}
             </button>
         </template>
     </WorkOrderDialog>
@@ -108,8 +109,10 @@
 
 <script setup>
 import {computed,onMounted,onBeforeUnmount,ref,shallowRef} from 'vue'
+import {formSnapshot,savedPhotos,releasePhotos} from './wordDocumentEdit.js'
 import api from '../../api'
 import WordTableRows from './WordTableRows.vue'
+import MultiSelect from '../MultiSelect.vue'
 import WordDateInput from './WordDateInput.vue'
 import {dateGroups,datePart,datePiece} from './wordDateParts.js'
 import WordPages from './WordPages.vue'
@@ -122,6 +125,7 @@ const rows=ref([]),templates=ref([]),error=ref(''),failure=ref(''),loading=ref(t
 const opened=ref(false),saving=ref(false),pending=ref(false),downloading=ref(null)
 const selected=ref(null),item=ref(null),source=shallowRef(null),preview=ref(null)
 const employee=ref(null),name=ref(''),form=ref(Object.create(null)),fields=ref(null)
+const editing=ref(null),restored=shallowRef(null),initialPhotos=shallowRef(null),replacement=shallowRef(null)
 let request
 onBeforeUnmount(()=>request?.abort())
 onMounted(async()=>{
@@ -133,6 +137,7 @@ function close(){
     if(saving.value)return
     request?.abort()
     opened.value=false
+    editing.value=restored.value=initialPhotos.value=replacement.value=null
     source.value=item.value=employee.value=selected.value=fields.value=null
     tables.value=[]
     form.value=Object.create(null)
@@ -151,7 +156,47 @@ async function open(){
     }catch{if(!signal.aborted)failure.value='Не удалось загрузить шаблоны.'}
     finally{if(!signal.aborted)pending.value=false}
 }
-async function selectTemplate(){
+async function edit(row){
+    opened.value=true
+    pending.value=true
+    editing.value=row
+    request=new AbortController()
+    const {signal}=request
+    const path=root+'/'+row.ID
+    const file=async suffix=>(await api.get(path+suffix,{responseType:'blob',signal})).data
+    try{
+        const {data}=await api.get(path+'/edit',{signal})
+        if(signal.aborted)return
+        const {state,item:record}=data
+        Object.assign(row,record)
+        name.value=record.name
+        if(state?.version===2){
+            const original=await file('/source')
+            const photos=await savedPhotos(state,file)
+            if(signal.aborted){
+                releasePhotos(photos)
+                return
+            }
+            initialPhotos.value=photos
+            restored.value=state
+            employee.value=state.person
+            formats.value={...state.formats}
+            form.value=Object.assign(Object.create(null),state.form)
+            item.value=state.template
+            source.value=original
+        }else{
+            const original=await file('/word')
+            if(signal.aborted)return
+            item.value={actions:{}}
+            source.value=original
+        }
+    }catch{
+        if(!signal.aborted)failure.value='Не удалось открыть документ для изменения.'
+    }finally{if(!signal.aborted)pending.value=false}
+}
+async function selectTemplate([id]){
+    if(!id || (id===selected.value && (item.value || pending.value)))return
+    selected.value=id
     request?.abort()
     request=new AbortController()
     const {signal}=request
@@ -180,7 +225,11 @@ function addRow(table){
 }
 function initTables(groups){
     tables.value=groups.map(group=>({...group,rows:[]}))
-    tables.value.forEach(addRow)
+    for(const table of tables.value){
+        const saved=restored.value?.rows[table.id]
+        if(saved?.length)table.rows=saved.map(row=>({id:++rowId,input:{...row.input},selection:[...row.selection]}))
+        else addRow(table)
+    }
 }
 const tableKeys=computed(()=>new Set(tables.value.flatMap(table=>table.columns.map(c=>c.key))))
 const tableValues=computed(()=>Object.fromEntries(tables.value.map(table=>[
@@ -230,36 +279,47 @@ const values=computed(()=>Object.fromEntries(textFields.value.map(key=>{
     if(a==='system.date' && value)value=value.split('-').reverse().join('.')
     return [key,value?.trim() || '{{'+key+'}}']
 })))
-const canCreate=computed(()=>fields.value!==null && tablesReady.value && name.value.trim() && !missing.value &&
-    (!needsEmployee.value || employee.value) && inputs.value.every(f=>form.value[f.key]?.trim()))
+const canCreate=computed(()=>name.value.trim() && ((editing.value && !restored.value && item.value) || (fields.value!==null && tablesReady.value && !missing.value &&
+    (!needsEmployee.value || employee.value) && inputs.value.every(f=>form.value[f.key]?.trim()))))
 async function create(){
     if(saving.value || !canCreate.value)return
     saving.value=true
     failure.value=''
     try{
-        const {offsets,photos}=preview.value.documentImages()
-        const blob=await makeDocument(source.value,values.value,offsets,photos,tableValues.value)
         const payload=new FormData()
         payload.append('name',name.value.trim())
-        payload.append('template_id',item.value.ID)
-        payload.append('version',item.value.UpdatedAt)
-        payload.append('word',blob,'document.docx')
-        const {data}=await api.post(root,payload)
-        rows.value.unshift(data)
+        payload.append('version',editing.value?.UpdatedAt || item.value.UpdatedAt)
+        if(!editing.value)payload.append('template_id',item.value.ID)
+        if(editing.value && !restored.value){
+            if(replacement.value)payload.append('word',replacement.value)
+        }else{
+            const {offsets,photos}=preview.value.documentImages()
+            const snapshot=formSnapshot(item.value,form.value,formats.value,tables.value,employee.value,peopleFields.value.map(action))
+            payload.append('state',JSON.stringify({...snapshot,offsets,photos:[...photos.keys()],values:values.value,tableValues:tableValues.value}))
+            for(const image of photos.values()){
+                const file=await fetch(image.src)
+                if(!file.ok)throw Error('Не удалось сохранить фотографию.')
+                payload.append('photos',await file.blob(),'photo')
+            }
+        }
+        if(editing.value){
+            const {data}=await api.put(root+'/'+editing.value.ID,payload)
+            Object.assign(editing.value,data)
+        }else{
+            const {data}=await api.post(root,payload)
+            rows.value.unshift(data)
+        }
         error.value=''
         saving.value=false
         close()
     }catch(e){
         const message=e.response?.data
-        failure.value=typeof message==='string' && message.length<250?message:e.message || 'Не удалось создать документ.'
+        failure.value=typeof message==='string' && message.length<250?message:e.message || 'Не удалось сохранить документ.'
     }finally{saving.value=false}
 }
-const active=ref(null),deleting=ref(false),draftName=ref(''),replacement=shallowRef(null),actionError=ref('')
-function manage(row,remove){
+const active=ref(null),actionError=ref('')
+function manage(row){
     active.value=row
-    deleting.value=remove
-    draftName.value=row.name
-    replacement.value=null
     actionError.value=''
     error.value=''
 }
@@ -271,30 +331,43 @@ async function applyAction(){
     const row=active.value,url=root+'/'+row.ID
     saving.value=true
     try{
-        if(deleting.value){
-            await api.delete(url)
-            rows.value=rows.value.filter(item=>item.ID!==row.ID)
-        }else{
-            const body=new FormData()
-            body.set('name',draftName.value.trim())
-            body.set('version',row.UpdatedAt)
-            if(replacement.value)body.set('word',replacement.value)
-            const {data}=await api.put(url,body)
-            Object.assign(row,data)
-        }
+        await api.delete(url)
+        rows.value=rows.value.filter(item=>item.ID!==row.ID)
         active.value=null
     }catch(e){
         actionError.value=typeof e.response?.data==='string'?e.response.data:'Не удалось сохранить изменения.'
     }finally{saving.value=false}
 }
+const copying=ref(false)
+async function copyDocument(row){
+    if(copying.value)return
+    copying.value=true
+    error.value=''
+    try{
+        const {data}=await api.post(root+'/'+row.ID+'/copy')
+        rows.value.unshift(data)
+    }catch{
+        error.value='Не удалось создать копию документа. Обновите список и повторите попытку.'
+    }finally{copying.value=false}
+}
 async function download(row){
     error.value=''
     downloading.value=row.ID
     try{
-        const {data}=await api.get(root+'/'+row.ID+'/word',{responseType:'blob'})
+        const path=root+'/'+row.ID
+        const {data:{state,item:record}}=await api.get(path+'/edit')
+        const file=async suffix=>(await api.get(path+suffix,{responseType:'blob'})).data
+        let data
+        if(state?.version===2){
+            const original=await file('/source')
+            const photos=await savedPhotos(state,file)
+            try{
+                data=await makeDocument(original,state.values,state.offsets,photos,state.tableValues)
+            }finally{releasePhotos(photos)}
+        }else data=await file('/word')
         const link=document.createElement('a')
         link.href=URL.createObjectURL(data)
-        link.download=row.name+'.docx'
+        link.download=record.name+'.docx'
         link.click()
         setTimeout(()=>URL.revokeObjectURL(link.href),30000)
     }catch{error.value='Не удалось скачать документ.'}

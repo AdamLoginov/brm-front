@@ -18,7 +18,7 @@
                         <td>{{ row.author }}</td>
                         <td class="text-end">
                             <div class="dropdown">
-                                <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="dropdown" aria-label="Действия" aria-expanded="false"><i class="bi bi-three-dots-vertical"></i></button>
+                                <button class="btn btn-sm border-0 bg-transparent text-secondary" data-bs-toggle="dropdown" aria-label="Действия" aria-expanded="false"><i class="bi bi-three-dots-vertical"></i></button>
                                 <div class="dropdown-menu dropdown-menu-end shadow-sm">
                                     <RouterLink class="dropdown-item" :to="link(row)">Открыть</RouterLink>
                                     <button class="dropdown-item" @click="download(row)">Скачать оригинал Word</button>
