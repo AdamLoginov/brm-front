@@ -9,15 +9,17 @@
         </div>
         <div v-if="error" class="alert alert-danger m-3" role="alert">{{ error }}</div>
         <div v-if="count && !error && !values" class="fields border-top d-flex align-items-center gap-2 flex-wrap px-3 py-2">
-            <span class="fw-semibold">Поля для замены <span class="text-secondary">{{ fields.length }}</span></span>
+            <span class="fw-semibold">Поля для замены <span class="text-secondary">{{ toolbarFields.length }}</span></span>
+            <span v-if="prototypes.length" class="badge text-primary bg-primary-subtle"><i class="bi bi-table"></i> Таблиц со строками: {{ prototypes.length }}</span>
             <span v-if="!fields.length" class="text-secondary">В документе нет заполненных обозначений в двойных фигурных скобках.</span>
-            <button v-for="field in fields" :key="field.name" type="button" class="btn btn-sm btn-outline-primary"
+            <button v-for="field in toolbarFields" :key="field.name" type="button" class="btn btn-sm btn-outline-primary"
                 :class="{active:selected===field.name}" :aria-pressed="selected===field.name"
-                :title="field.hits.length>1?'Одно значение для всех повторов. Нажмите ещё раз для перехода к следующему.':'Показать в документе'"
+                :title="field.group?'Показать все части даты':field.hits.length>1?'Одно значение для всех повторов. Нажмите ещё раз для перехода к следующему.':'Показать в документе'"
                 @click="showField(field)">
-                <span v-text="fieldLabel(field.name)" :title="fieldLabel(field.name)"></span>
+                <span v-if="field.group"><i class="bi bi-calendar3 me-1"></i>{{ field.group.toUpperCase() }} {{ props.fieldNames?.[field.name] }}</span>
+                <span v-else v-text="fieldLabel(field.name)" :title="fieldLabel(field.name)"></span>
                 <i v-if="assigned(field.name)" class="bi bi-check-circle-fill ms-1" :title="assigned(field.name).name"></i>
-                <span v-if="field.hits.length>1" class="badge rounded-pill bg-light text-primary">
+                <span v-if="!field.group && field.hits.length>1" class="badge rounded-pill bg-light text-primary">
                     ×{{ field.hits.length }}
                 </span>
             </button>
@@ -31,7 +33,7 @@
                 <template v-if="selected">
                 <span v-if="assigned(selected)" class="text-secondary">{{ assigned(selected).name }}</span>
                 <button v-if="canAssign" type="button" class="btn btn-primary btn-sm" @click="openAction">
-                    <i class="bi bi-sliders me-1"></i>{{ assigned(selected)?'Изменить действие':'Назначить действие' }}
+                    <i class="bi bi-sliders me-1"></i>{{ selectedDate?'Настроить дату':assigned(selected)?'Изменить действие':'Назначить действие' }}
                 </button>
                 </template>
             </div>
@@ -63,7 +65,21 @@
                 <button class="btn btn-sm btn-outline-secondary" @click="preview=false;employee=null">Закрыть проверку</button>
             </template>
         </div>
-        <WorkOrderDialog v-if="dialog" compact icon="bi-sliders" :busy="saving"
+        <WorkOrderDialog v-if="dialog && selectedDate" compact icon="bi-calendar3" :title="'Дата · '+selectedDate.group.toUpperCase()" :busy="saving" @close="closeAction">
+            <fieldset :disabled="saving" class="d-grid gap-3">
+                <label>Наименование даты
+                    <input v-model="draftName" maxlength="120" class="form-control form-control-sm mt-1" placeholder="Например, Дата приказа">
+                </label>
+                <WordDateInput v-model="previewDate" v-model:format="dateFormat" label="Дата для проверки"/>
+                <div class="small text-secondary">Если перед полем года уже напечатано «20», выберите «ГГ».</div>
+            </fieldset>
+            <div v-if="saveError" class="alert alert-danger mt-2" role="alert">{{ saveError }}</div>
+            <template #footer>
+                <button class="btn btn-sm btn-outline-secondary" :disabled="saving" @click="closeAction">Отмена</button>
+                <button class="btn btn-sm btn-primary" :disabled="saving || !validName" @click="applyAction(dateFormat)">Сохранить</button>
+            </template>
+        </WorkOrderDialog>
+        <WorkOrderDialog v-else-if="dialog" compact icon="bi-sliders" :busy="saving"
             :title="assigned(selected)?'Изменить действие':'Назначить действие'" @close="closeAction" @keydown.esc="closeAction">
             <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
                 <span class="fw-semibold">Поле</span>
@@ -97,7 +113,7 @@
                     </label>
                 </div>
             </fieldset>
-            <div v-if="!selectedPhoto && validDraft && source==='system'" class="mt-3">
+            <div v-if="!selectedPhoto && validDraft && source==='system' && draft!=='system.row_number'" class="mt-3">
                 <label for="word-field-name" class="form-label fw-semibold mb-1">Наименование поля</label>
                 <input id="word-field-name" v-model="draftName" type="text" required maxlength="120" :disabled="saving"
                     class="form-control form-control-sm" :class="{'is-invalid':draftName && !validName}"
@@ -131,8 +147,11 @@ import {computed,onBeforeUnmount,ref,shallowRef,watch,watchEffect} from 'vue'
 import {defineAsyncComponent,nextTick} from 'vue'
 import {employeeFields} from './wordEmployee.js'
 import WorkOrderDialog from './Agreement/WorkOrderDialog.vue'
+import {inspectRows,displayRows} from './wordTableRows.js'
 import WordMark from './WordMark.vue'
 import {renderTemplate,readPhoto} from './wordPhotoFields.js'
+import {dateGroups,datePart,datePiece} from './wordDateParts.js'
+import WordDateInput from './WordDateInput.vue'
 const editingMark=ref(null),detected=shallowRef([]),offsets=shallowRef({})
 const variable=computed(()=>detected.value.some(({id})=>{
     const m=props.marks[id]
@@ -178,7 +197,7 @@ async function printPreview(){
 const EmployeePreview=defineAsyncComponent(()=>import('./WordEmployeePreview.vue'))
 const query=ref(''),preview=ref(false),employee=shallowRef(null)
 
-const props=defineProps({source:{type:Blob,required:true},values:Object,photoId:Number,marks:{type:Object,default:()=>({})},actions:Object,fieldNames:{type:Object,default:()=>({})},canAssign:Boolean,saveActions:Function})
+const props=defineProps({source:{type:Blob,required:true},values:Object,tableValues:Object,photoId:Number,marks:{type:Object,default:()=>({})},actions:Object,fieldNames:{type:Object,default:()=>({})},canAssign:Boolean,saveActions:Function})
 watch(()=>JSON.stringify(props.marks),randomize)
 function documentImages(){
     const photos=new Map()
@@ -190,7 +209,8 @@ function documentImages(){
     return {offsets:offsets.value,photos}
 }
 defineExpose({documentImages})
-const emit=defineEmits(['ready','photoReady'])
+const emit=defineEmits(['ready','photoReady','tables'])
+const prototypes=shallowRef([])
 const frame=ref(), scale=ref(1), fit=ref(false), count=ref(0), current=ref(1), error=ref('')
 // Шрифты и стили Word остаются внутри листа. Запрещены скрипты и загрузка внешних ресурсов.
 const shell=`<!doctype html><html lang="ru"><head>
@@ -279,19 +299,37 @@ const hasEmployee=computed(()=>fields.value.some(f=>props.actions?.[f.name]?.sta
 watch(hasEmployee,visible=>{if(!visible){preview.value=false;employee.value=null}})
 // В шаблоне запоминаем действие, а дату и данные автора получаем при создании документа.
 const groups=[
-    {id:'system',name:'Системные',icon:'bi-gear',hint:'Дата или ввод от руки'},
+    {id:'system',name:'Системные',icon:'bi-gear',hint:'Дата, ручной ввод и нумерация строк'},
     {id:'employee',name:'Сотрудник',icon:'bi-person-badge',hint:'Данные из карточки'}
 ]
 const choices=[
     {id:'system.date',name:'Дата',sample:'ДД.ММ.ГГГГ'},
     {id:'system.input',name:'Ввод от руки',sample:'Текст'},
+    {id:'system.row_number',name:'Порядковый номер',sample:'1, 2, 3…'},
     ...employeeFields
 ]
-const assigned=name=>(isPhoto(name)?photoOptions:choices).find(option=>option.id===props.actions?.[name])
+const selectedDate=computed(()=>datePart(selected.value))
+const dateConfig=computed(()=>dateGroups(fields.value.map(f=>f.name),props.actions,props.fieldNames).get(selectedDate.value?.group))
+const toolbarFields=computed(()=>{
+    const groups=new Map(),result=[]
+    for(const field of fields.value){
+        const group=datePart(field.name)?.group
+        if(!group){result.push(field);continue}
+        if(!groups.has(group)){
+            const entry={group,name:field.name,hits:[]}
+            groups.set(group,entry)
+            result.push(entry)
+        }
+        groups.get(group).hits.push(...field.hits)
+    }
+    return result
+})
+const previewDate=ref(''),dateFormat=ref('system.parts_numeric_full'),samples=ref({})
+const assigned=name=>datePart(name)?undefined:(isPhoto(name)?photoOptions:choices).find(option=>option.id===props.actions?.[name])
 const savedName=key=>assigned(key)?.id.startsWith('system.') && Object.hasOwn(props.fieldNames,key)?props.fieldNames[key]:''
 const fieldLabel=name=>isPhoto(name)?(savedName(name) || assigned(name)?.name || "Фото")+" {{"+name.slice(6)+"}}":'{{'+(savedName(name) || assigned(name)?.name.toLocaleLowerCase('ru-RU') || name)+'}}'
 const draftName=ref('')
-const validName=computed(()=>selectedPhoto.value || source.value!=='system' || (!!draftName.value.trim() && !/[{}]/.test(draftName.value)))
+const validName=computed(()=>selectedPhoto.value || source.value!=='system' || draft.value==='system.row_number' || (!!draftName.value.trim() && !/[{}]/.test(draftName.value)))
 // Меняем только подпись в предпросмотре. Ключ поля и оригинальный DOCX сохраняются.
 watchEffect(()=>{
     for(const field of fields.value){
@@ -304,7 +342,10 @@ watchEffect(()=>{
             }
             continue
         }
+        const info=datePart(field.name)
+        const sample=info && samples.value[info.group]
         const label=props.values && Object.hasOwn(props.values,field.name)?props.values[field.name]:
+            sample?.date?datePiece(sample.date,info.part,sample.format):
             assigned(field.name)?(employee.value?.[assigned(field.name).id] ?? fieldLabel(field.name)):null
         for(const parts of field.hits){
             parts.forEach((mark,i)=>{
@@ -313,19 +354,31 @@ watchEffect(()=>{
             })
         }
     }
+    for(const group of prototypes.value){
+        const rows=props.tableValues?.[group.id]
+        if(rows)displayRows(group,rows)
+    }
 })
 const dialog=ref(false),saving=ref(false),saveError=ref(''),source=ref('system'),draft=ref('')
 const occurrences=computed(()=>fields.value.find(field=>field.name===selected.value)?.hits.length)
 const options=computed(()=>choices.filter(option=>option.id.startsWith(source.value+'.') &&
+    (option.id!=='system.row_number' || prototypes.value.some(group=>group.columns.some(c=>c.key===selected.value))) &&
     (source.value==='system' || option.name.toLowerCase().includes(query.value.trim().toLowerCase()))))
 const validDraft=computed(()=>(selectedPhoto.value?photoOptions:options.value).some(option=>option.id===draft.value))
 const hint=computed(()=>selectedPhoto.value?"Размер и расположение фотографии берутся из Word.":validDraft.value && draft.value.endsWith('.input')?'При создании документа пользователь введёт текст.':
+    source.value==='system' && draft.value==='system.row_number'?'Строки таблицы нумеруются с 1. При удалении строки номера пересчитываются.':
     source.value==='system'?'При создании документа пользователь выберет дату в календаре.':'Значение берётся из карточки выбранного сотрудника.')
 function openAction(){
     query.value=''
     draftName.value=savedName(selected.value)
     draft.value=assigned(selected.value)?.id || (selectedPhoto.value?'employee.photo':'system.date')
     source.value=draft.value.split('.')[0]
+    if(selectedDate.value){
+        const {format,label}=dateConfig.value
+        dateFormat.value=format
+        previewDate.value=samples.value[selectedDate.value.group]?.date||''
+        draftName.value=label||'Дата '+selectedDate.value.group.slice(1)
+    }
     saveError.value=''
     dialog.value=true
 }
@@ -336,11 +389,18 @@ async function applyAction(action){
     if(saving.value || !props.canAssign || (action && (!validDraft.value || !validName.value)))return
     const next={...props.actions,[selected.value]:action}
     const labels={...props.fieldNames,[selected.value]:draftName.value.trim()}
+    if(selectedDate.value){
+        for(const key of dateConfig.value.keys){
+            next[key]=action
+            labels[key]=draftName.value.trim()
+        }
+    }
     if(!action)delete next[selected.value]
-    if(!action.startsWith('system.') || !labels[selected.value])delete labels[selected.value]
+    if(!action.startsWith('system.') || action==='system.row_number' || !labels[selected.value])delete labels[selected.value]
     saving.value=true
     try{
         await props.saveActions(next,labels)
+        if(selectedDate.value)samples.value[selectedDate.value.group]={date:previewDate.value,format:dateFormat.value}
         dialog.value=false
     }catch(e){
         saveError.value=e.response?.status===409?'Шаблон уже изменён. Обновите страницу.':'Не удалось сохранить действие. Повторите попытку.'
@@ -454,6 +514,8 @@ async function render(){
             .filter(kind=>kind.images.length)
         randomize()
         detectFields(target)
+        prototypes.value=inspectRows(fields.value,props.actions,props.fieldNames)
+        emit('tables',prototypes.value.map(({id,columns})=>({id,columns})))
         fields.value=[...fields.value,...photos]
         target.querySelectorAll('a').forEach(a=>a.removeAttribute('href'))
         await Promise.all([...doc.images].map(image=>image.decode().catch(()=>{})))

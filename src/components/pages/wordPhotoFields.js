@@ -47,6 +47,40 @@ export function placeMarks(doc,offsets){
     }
 }
 
+// docx-preview applies tblPrEx to the tr and drops it when trPr follows.
+// Resolve the row's grid on its cells, keeping explicit cell borders.
+function applyRowBorders(xml,rows){
+    const word='http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+    const originals=xml.getElementsByTagNameNS(word,'tr')
+    if(originals.length!==rows.length)return
+    const child=(node,key)=>Array.from(node?.children||[]).find(el=>el.localName===key && el.namespaceURI===word)
+    const attr=(node,key)=>node.getAttributeNS(word,key)
+    const types={single:'solid',double:'double',dashed:'dashed',dotted:'dotted',thick:'solid',dashSmallGap:'dashed'}
+    rows.forEach((row,i)=>{
+        const tr=originals[i]
+        const borders=child(child(tr,'tblPrEx'),'tblBorders')
+        if(!borders)return
+        const cells=Array.from(tr.children).filter(el=>el.localName==='tc')
+        if(cells.length!==row.children.length)return
+        row.children.forEach((cell,j)=>{
+            const own=child(child(cells[j],'tcPr'),'tcBorders')
+            const style=cell.cssStyle??={}
+            style['overflow-wrap']='anywhere'
+            for(const side of ['top','bottom','left','right']){
+                if(child(own,side))continue
+                const inside=(side==='left' && j>0)||(side==='right' && j<cells.length-1)
+                const edge=child(borders,inside?'insideV':side)
+                if(!edge)continue
+                const type=attr(edge,'val')
+                const color=attr(edge,'color')
+                const ink=/^[a-f0-9]{6}$/i.test(color)?'#'+color:'black'
+                if(type==='nil'||type==='none')style['border-'+side]='none'
+                else if(types[type])style['border-'+side]=((Number(attr(edge,'sz'))||4)/8)+'pt '+types[type]+' '+ink
+            }
+        })
+    })
+}
+
 // Сопоставляем рисунки в пределах части DOCX. Один файл может использоваться
 // разными рисунками, поэтому учитываем и порядок повторов одного r:embed.
 export async function renderTemplate(source,target,options){
@@ -61,7 +95,9 @@ export async function renderTemplate(source,target,options){
             if(!byId.has(entry.id))byId.set(entry.id,[])
             byId.get(entry.id).push(entry)
         }
+        const rows=[]
         function tag(element){
+            if(element.type==='row')rows.push(element)
             if(element.type==='image'){
                 const entry=byId.get(element.src)?.shift()
                 const key=entry?.key
@@ -77,6 +113,7 @@ export async function renderTemplate(source,target,options){
             element.children?.forEach(tag)
         }
         tag(root)
+        applyRowBorders(part._xmlDocument,rows)
     }
     target.replaceChildren(...await renderDocument(doc,options))
     const result=new Map()
