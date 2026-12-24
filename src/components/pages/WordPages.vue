@@ -2,10 +2,12 @@
     <div class="border rounded-3 overflow-hidden">
         <div class="d-flex align-items-center justify-content-center gap-2 py-1 border-bottom flex-wrap" role="toolbar" aria-label="Масштаб страниц">
             <button class="btn btn-sm btn-light" aria-label="Уменьшить" :disabled="scale<=0.1" @click="zoom(-0.1)"><i class="bi bi-dash"></i></button>
-            <span class="text-center" style="min-width:45px">{{ Math.round(scale*100) }}%</span>
+            <button type="button" class="btn btn-sm btn-light" title="Масштаб 100%" @click="fit=false;scale=1">{{ Math.round(scale*100) }}%</button>
             <button class="btn btn-sm btn-light" aria-label="Увеличить" :disabled="scale>=3" @click="zoom(0.1)"><i class="bi bi-plus"></i></button>
             <button class="btn btn-sm btn-outline-secondary" :aria-pressed="fit" @click="fit=true"><i class="bi bi-arrows"></i> По ширине</button>
-            <span v-if="count" class="text-secondary ms-2">Страница {{ current }} из {{ count }}</span>
+            <span v-if="count" class="text-secondary ms-2">Страница {{ pdfActive?pdfPage:current }} из {{ pdfActive?pdfCount:count }}</span>
+            <span v-if="pdfState==='busy'" class="small text-secondary" role="status"><i class="spinner-border spinner-border-sm"></i> Обновляем PDF…</span>
+            <button v-if="pdfActive" type="button" class="btn btn-sm btn-outline-secondary" :disabled="pdfState!=='ready'" @click="pdf.print()"><i class="bi bi-printer"></i> Печать / PDF</button>
         </div>
         <div v-if="error" class="alert alert-danger m-3" role="alert">{{ error }}</div>
         <div v-if="count && !error && !values && !readOnly" class="fields border-top d-flex align-items-center gap-2 flex-wrap px-3 py-2">
@@ -54,8 +56,7 @@
                 :save="value=>saveMark(editingMark.id,value)" @close="editingMark=null"/>
             <div v-if="detected.length && (!values || variable)" class="d-flex flex-wrap gap-2 align-items-center border-top px-3 py-2">
                 <button v-if="variable" class="btn btn-sm btn-outline-primary" @click="randomize"><i class="bi bi-shuffle me-1"></i>Новый вариант</button>
-                <button v-if="!values" class="btn btn-sm btn-outline-secondary" @click="printPreview"><i class="bi bi-printer me-1"></i>Печать / PDF</button>
-                <span v-if="variable" class="text-secondary small">{{ values?'Этот вариант сохранится в документе.':'Для следующей печати будет выбран новый вариант.' }}</span>
+                <span v-if="variable" class="text-secondary small">Положение сохраняется до выбора нового варианта.</span>
             </div>
         </template>
         <div v-if="hasEmployee && !values" class="border-top px-3 py-2 d-flex align-items-center gap-2 flex-wrap">
@@ -141,7 +142,13 @@
             </template>
         </WorkOrderDialog>
         <div v-if="!error" class="position-relative">
-            <iframe ref="frame" title="Предпросмотр Word" sandbox="allow-same-origin allow-modals" :srcdoc="shell" @load="render"/>
+            <div v-if="pdfState==='error'" class="alert alert-warning small m-2">
+                PDF недоступен. Показан приблизительный макет Word.
+                <button type="button" class="btn btn-sm btn-outline-secondary" @click="retry++">Повторить</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary ms-2" @click="frame.contentWindow.print()">Печать макета</button>
+            </div>
+            <WordPdf ref="pdf" :input="pdfInput" :scale="scale" :selected="selected" @select="selectPdf" @size="pdfSize" @page="pdfPage=$event" @status="pdfStatus"/>
+            <iframe ref="frame" :class="{'html-backup':pdfActive}" title="Предпросмотр Word" sandbox="allow-same-origin allow-modals" :srcdoc="shell" @load="render"/>
             <div v-if="!count" class="position-absolute top-50 start-50 translate-middle text-secondary" role="status">
                 <span class="spinner-border spinner-border-sm me-2"></span>Открываем Word…
             </div>
@@ -151,11 +158,12 @@
 
 <script setup>
 import {computed,onBeforeUnmount,ref,shallowRef,watch,watchEffect} from 'vue'
-import {defineAsyncComponent,nextTick} from 'vue'
+import {defineAsyncComponent} from 'vue'
 import {employeeFields,isNameField,nameCases} from './wordEmployee.js'
 import WorkOrderDialog from './Agreement/WorkOrderDialog.vue'
 import {inspectRows,displayRows} from './wordTableRows.js'
 import WordMark from './WordMark.vue'
+import WordPdf from './WordPdf.vue'
 import {renderTemplate,readPhoto,markTitle} from './wordPhotoFields.js'
 import {dateGroups,datePart,datePiece} from './wordDateParts.js'
 import WordDateInput from './WordDateInput.vue'
@@ -179,9 +187,7 @@ function saveMark(kind,value){
     else delete marks[kind]
     return props.saveActions(props.actions,props.fieldNames,marks)
 }
-let printed=false
 function randomize(initial=false){
-    printed=false
     const next={}
     for(const {id,images} of detected.value){
         const m=props.marks[id] || {}
@@ -198,24 +204,13 @@ function randomize(initial=false){
     }
     offsets.value=next
 }
-async function printPreview(){
-    // В некоторых браузерах после печати iframe событие afterprint не приходит.
-    if(printed){
-        randomize()
-        await nextTick()
-    }
-    printed=true
-    const win=frame.value.contentWindow
-    win.addEventListener('afterprint',randomize,{once:true})
-    win.print()
-}
 const EmployeePreview=defineAsyncComponent(()=>import('./WordEmployeePreview.vue'))
 const query=ref(''),preview=ref(false),employee=shallowRef(null)
 
-const props=defineProps({source:{type:Blob,required:true},readOnly:Boolean,values:Object,tableValues:Object,photoId:Number,initialPhotos:Map,initialOffsets:Object,marks:{type:Object,default:()=>({})},actions:Object,fieldNames:{type:Object,default:()=>({})},canAssign:Boolean,saveActions:Function})
+const props=defineProps({source:{type:Blob,required:true},readOnly:Boolean,values:Object,tableValues:Object,rowPhotos:Map,photoId:Number,initialPhotos:Map,initialOffsets:Object,marks:{type:Object,default:()=>({})},actions:Object,fieldNames:{type:Object,default:()=>({})},canAssign:Boolean,saveActions:Function})
 watch(()=>JSON.stringify(props.marks),randomize)
 function documentImages(){
-    const photos=new Map()
+    const photos=new Map(props.rowPhotos)
     for(const {name} of photoFields.value){
         const image=photoFor(name)
         if(!image)throw Error('Заполните фото {{'+name.slice(6)+'}}.')
@@ -257,7 +252,8 @@ const photoOptions=[
     {id:'system.photo',name:'Системное фото',hint:'Загрузка при создании документа',icon:'bi-upload'}
 ]
 const isPhoto=key=>key.startsWith('photo:')
-const photoFields=computed(()=>fields.value.filter(field=>isPhoto(field.name)))
+const rowPhotoKeys=computed(()=>new Set(prototypes.value.flatMap(g=>g.columns.filter(c=>c.photo).map(c=>c.key))))
+const photoFields=computed(()=>fields.value.filter(field=>isPhoto(field.name) && !rowPhotoKeys.value.has(field.name)))
 const selectedPhoto=computed(()=>isPhoto(selected.value))
 const uploads=shallowRef(new Map(props.initialPhotos)),portrait=shallowRef(null),photoError=ref('')
 const pendingFiles=new Map()
@@ -380,8 +376,54 @@ watchEffect(()=>{
     }
     for(const group of prototypes.value){
         const rows=props.tableValues?.[group.id]
-        if(rows)displayRows(group,rows)
+        if(rows)displayRows(group,rows,props.rowPhotos)
     }
+})
+const pdf=ref(),pdfCount=ref(0),pdfPage=ref(1),pdfState=ref(''),retry=ref(0)
+const pdfActive=computed(()=>pdfCount.value>0)
+let pdfWidth=0
+function pdfSize(total,width){
+    pdfCount.value=total
+    pdfWidth=width
+    fitWidth()
+}
+function pdfStatus(status){
+    pdfState.value=status
+    if(status==='error'){
+        pdfCount.value=0
+        fitWidth()
+    }
+}
+function selectPdf(key,index){
+    const mark=detected.value.find(m=>m.id===key)
+    if(mark && props.canAssign){editingMark.value=mark;return}
+    const field=toolbarFields.value.find(f=>f.name===key || (f.group && f.group===datePart(key)?.group))
+    if(field){selected.value=field.name;hit.value=index}
+}
+const pdfInput=computed(()=>{
+    if(!count.value)return null
+    const photos=new Map(props.rowPhotos),values=Object.create(null),targets=[]
+    const setup=!props.values && !props.readOnly
+    for(const field of fields.value){
+        const key=field.name
+        if(!setup && rowPhotoKeys.value.has(key))continue
+        if(isPhoto(key)){
+            const image=photoFor(key)
+            if(image)photos.set(key,image)
+        }else if(setup){
+            const info=datePart(key)
+            const sample=info && samples.value[info.group]
+            const value=sample?.date?datePiece(sample.date,info.part,sample.format):employee.value?.[assigned(key)?.id]
+            if(value!=null)values[key]=value
+        }
+        if(setup)targets.push({name:key,title:fieldLabel(key),count:field.hits.length,
+            width:isPhoto(key)?field.hits[0][0].offsetWidth:0,height:field.hits[0][0].offsetHeight})
+    }
+    if(setup)for(const m of detected.value)targets.push({name:m.id,title:m.name,count:m.images.length,width:m.images[0].offsetWidth,height:m.images[0].offsetHeight})
+    const changed=Object.keys(values).length || photos.size || Object.values(offsets.value).some(d=>d.x || d.y || d.angle)
+    if(changed && setup)for(const f of fields.value)if(!isPhoto(f.name) && !Object.hasOwn(values,f.name))values[f.name]='{{'+f.name+'}}'
+    const tables=Object.fromEntries(Object.entries(props.tableValues || {}).map(([id,rows])=>[id,rows.map(row=>({...row}))]))
+    return {source:props.source,values:props.values?{...props.values}:(changed?values:null),photos,offsets:offsets.value,tables,fields:targets,retry:retry.value}
 })
 const dialog=ref(false),saving=ref(false),saveError=ref(''),source=ref('system'),draft=ref('')
 const occurrences=computed(()=>fields.value.find(field=>field.name===selected.value)?.hits.length)
@@ -438,6 +480,13 @@ function showField(field){
     doc.querySelectorAll('.brm-field.current').forEach(el=>el.classList.remove('current'))
     hit.value=selected.value===field.name?(hit.value+1)%field.hits.length:0
     selected.value=field.name
+    if(pdfActive.value){
+        if(field.group){
+            const part=fields.value.find(f=>f.hits.includes(field.hits[hit.value]))
+            pdf.value.locate(part?.name,part?.hits.indexOf(field.hits[hit.value]))
+        }else pdf.value.locate(field.name,hit.value)
+        return
+    }
     // У повторов общее значение, переключаем только место прокрутки.
     field.hits.forEach(parts=>parts.forEach(el=>el.classList.add('current')))
     const rect=field.hits[hit.value][0].getBoundingClientRect()
@@ -499,7 +548,7 @@ function track(){
     current.value=index<0?pages.length:index+1
 }
 function fitWidth(){
-    if(fit.value && widest)scale.value=Math.max(0.05,(frame.value.contentDocument.documentElement.clientWidth-34)/widest)
+    if(fit.value && widest && frame.value)scale.value=Math.max(0.05,(frame.value.contentDocument.documentElement.clientWidth-34)/(pdfActive.value?pdfWidth:widest))
 }
 function zoom(step){
     fit.value=false
@@ -541,7 +590,7 @@ async function render(){
             detected.value=detectedMarks(target)
             randomize(true)
             detectFields(target)
-            prototypes.value=inspectRows(fields.value,props.actions,props.fieldNames)
+            prototypes.value=inspectRows(fields.value,props.actions,props.fieldNames,props.values?photos:[])
             emit('tables',prototypes.value.map(({id,columns})=>({id,columns})))
             fields.value=[...fields.value,...photos]
         }
@@ -568,6 +617,7 @@ onBeforeUnmount(()=>{
 </script>
 
 <style scoped>
+.html-backup{position:absolute;visibility:hidden;inset:0;pointer-events:none}
 .source{font-size:13px;color:var(--bs-body-color)}
 .source:hover{border-color:var(--bs-primary)!important}
 .field-label{overflow-wrap:anywhere;max-width:100%}

@@ -94,7 +94,7 @@
             <div class="col-lg-8">
                 <div v-if="pending" class="p-4 text-secondary" role="status">Загрузка…</div>
                 <WordPages v-else-if="source" ref="preview" :initial-photos="initialPhotos" :initial-offsets="restored?.offsets" :source="source" :actions="item.actions" :values="values"
-                    :field-names="item.field_names || {}" :table-values="tableValues" @tables="initTables"
+                    :field-names="item.field_names || {}" :table-values="tableValues" :row-photos="rowPhotos" @tables="initTables"
                     :photo-id="employee?.photoId" :marks="item.marks || {}" @ready="fields=$event"
                     @photo-ready="failure=''"/>
                 <div v-else class="p-5 rounded-3 bg-light text-center text-secondary">
@@ -234,19 +234,34 @@ function initTables(groups){
     tables.value=groups.map(group=>({...group,rows:[]}))
     for(const table of tables.value){
         const saved=restored.value?.rows[table.id]
-        if(saved?.length)table.rows=saved.map(row=>({id:++rowId,input:{...row.input},selection:[...row.selection]}))
+        if(saved?.length)table.rows=saved.map((row,i)=>{
+            const photo=table.columns.find(c=>c.photo)
+            const key=photo && (restored.value.tableValues?.[table.id]?.[i]?.[photo.key] || photo.key)
+            const image=key && initialPhotos.value?.get(key)
+            const selection=row.selection.length || !image?[...row.selection]:[restored.value.person?.employeeId].filter(Boolean)
+            return {id:++rowId,input:{...row.input},selection,photo:image}
+        })
         else addRow(table)
     }
 }
 const tableKeys=computed(()=>new Set(tables.value.flatMap(table=>table.columns.map(c=>c.key))))
+const photoSlot=(table,i)=>'photo:row:'+table.id+':'+i
+const rowPhotos=computed(()=>{
+    const result=new Map()
+    for(const table of tables.value)table.rows.forEach((row,i)=>{
+        if(row.photo)result.set(photoSlot(table,i),row.photo)
+    })
+    return result
+})
 const tableValues=computed(()=>Object.fromEntries(tables.value.map(table=>[
     table.id,table.rows.map((row,i)=>Object.fromEntries(table.columns.map(c=>{
+        if(c.photo)return [c.key,photoSlot(table,i)]
         const text=String(row.input[c.key]??'').trim()
         return [c.key,c.auto?String(i+1):c.date?text.split('-').reverse().join('.'):text]
     })))
 ])))
 const tablesReady=computed(()=>tables.value.every(t=>t.rows.length && t.rows.every(row=>
-    !row.loading && t.columns.every(c=>c.auto||c.initial||String(row.input[c.key]??'').trim())
+    !row.loading && t.columns.every(c=>c.photo?!!row.photo:c.auto||c.initial||String(row.input[c.key]??'').trim())
 )))
 function action(key){
     const map=item.value?.actions

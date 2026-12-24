@@ -185,7 +185,7 @@ function crop(image,extent){
     return canvas.toDataURL('image/png').split(',')[1]
 }
 
-export async function replacePhotos(zip,path,doc,photos,used){
+export async function replacePhotos(zip,path,doc,photos,used,preview=false){
     const slots=drawings(doc).filter(entry=>entry.key && !entry.kind)
     if(!slots.length)return
     const relPath='word/_rels/'+path.split('/').pop()+'.rels'
@@ -197,6 +197,7 @@ export async function replacePhotos(zip,path,doc,photos,used){
     let n=0
     for(const {key,blip,info,picture,id,extent} of slots){
         const image=photos.get(key)
+        if(!image && preview)continue
         if(!image)throw Error('Не заполнено фото {{'+key.slice(6)+'}}.')
         const original=links.find(link=>link.getAttribute('Id')===id)
         if(!original)throw Error('Не найдена связь рисунка в Word.')

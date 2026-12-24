@@ -1,4 +1,4 @@
-import {replacePhotos,placeMarks} from './wordPhotoFields.js'
+import {replacePhotos,placeMarks,drawings} from './wordPhotoFields.js'
 import JSZip from 'jszip'
 
 const word='http://schemas.openxmlformats.org/wordprocessingml/2006/main'
@@ -23,6 +23,8 @@ function wordRow(node){
 function expandRows(doc,tables,expanded){
     const rowValues=new Map()
     if(!Object.keys(tables).length)return rowValues
+    const wp='http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing'
+    let drawingId=Array.from(doc.getElementsByTagNameNS(wp,'docPr')).reduce((n,el)=>Math.max(n,Number(el.getAttribute('id'))||0),0)
     for(const tr of elements(doc,'tr')){
         const cells=Array.from(tr.children).filter(el=>el.localName==='tc')
         const text=cells.map(cell=>elements(cell,'t').filter(node=>wordRow(node)===tr).map(node=>node.textContent).join('')).join('\n')
@@ -33,9 +35,16 @@ function expandRows(doc,tables,expanded){
         for(const [i,values] of tables[id].entries()){
             const copy=tr.cloneNode(true)
             if(i){
+                for(const info of copy.getElementsByTagNameNS(wp,'docPr'))info.setAttribute('id',String(++drawingId))
                 for(const node of [copy,...elements(copy,'p')]){
                     node.removeAttributeNS('http://schemas.microsoft.com/office/word/2010/wordml','paraId')
                     node.removeAttributeNS('http://schemas.microsoft.com/office/word/2010/wordml','textId')
+                }
+            }
+            for(const {key,info} of drawings(copy)){
+                const slot=values[key]
+                if(key?.startsWith('photo:') && slot?.startsWith('photo:row:')){
+                    info.setAttribute('descr','{{'+slot.slice(6)+'}}')
                 }
             }
             rowValues.set(copy,values)
@@ -44,6 +53,22 @@ function expandRows(doc,tables,expanded){
         tr.remove()
     }
     return rowValues
+}
+
+// Внутри w:t перевод строки не задаёт перенос в Word.
+function lineBreaks(doc){
+    for(const text of elements(doc,'t')){
+        if(!/[\r\n]/.test(text.textContent))continue
+        const lines=text.textContent.split(/\r\n?|\n/)
+        text.textContent=lines.shift()
+        let last=text
+        for(const line of lines){
+            const copy=text.cloneNode(false)
+            copy.textContent=line
+            last.after(doc.createElementNS(word,'w:br'),copy)
+            last=copy
+        }
+    }
 }
 
 function applyPresets(rows){
@@ -93,8 +118,9 @@ function fill(doc,common,used,rowValues){
     }
 }
 
-export async function makeDocument(source,values,offsets={},photos=new Map(),tables={}){
+export async function makeDocument(source,values,offsets={},photos=new Map(),tables={},preview=false){
     const zip=await JSZip.loadAsync(source)
+    const dates=new Map(Object.entries(zip.files).map(([path,file])=>[path,file.date]))
     const used=new Set(),expanded=new Set()
     for(const path of Object.keys(zip.files)){
         if(!/^word\/(document|header\d*|footer\d*|footnotes|endnotes)\.xml$/i.test(path))continue
@@ -102,7 +128,8 @@ export async function makeDocument(source,values,offsets={},photos=new Map(),tab
         const rowValues=expandRows(doc,tables,expanded)
         fill(doc,values,used,rowValues)
         applyPresets(rowValues)
-        await replacePhotos(zip,path,doc,photos,used)
+        lineBreaks(doc)
+        await replacePhotos(zip,path,doc,photos,used,preview)
         placeMarks(doc,offsets)
         write(zip,path,doc)
     }
@@ -110,5 +137,7 @@ export async function makeDocument(source,values,offsets={},photos=new Map(),tab
     for(const key of [...Object.keys(values),...photos.keys()]){
         if(!used.has(key))throw Error('Не найдено поле {{'+key+'}} в Word. Проверьте шаблон.')
     }
+    // JSZip иначе записывает текущее время при каждой подстановке, меняя ключ кеша.
+    for(const [path,file] of Object.entries(zip.files))file.date=dates.get(path) || dates.get('word/document.xml')
     return zip.generateAsync({type:'blob',compression:'DEFLATE',mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'})
 }

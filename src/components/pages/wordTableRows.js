@@ -16,7 +16,7 @@ function column(key,title,index,initial,actions,names){
     return {key,index,label:names?.[key]||label||'Столбец '+(index+1),initial,auto,source,date:action==='system.date'}
 }
 
-export function inspectRows(fields,actions,names){
+export function inspectRows(fields,actions,names,photos=[]){
     const groups=new Map()
     for(const field of fields){
         const id=tableId(field.name)
@@ -32,6 +32,16 @@ export function inspectRows(fields,actions,names){
                 if(!i)mark.dataset.first='1'
             })
         }
+    }
+    for(const field of photos){
+        const group=groups.get(tableId(field.name.slice(6)))
+        if(!group || actions?.[field.name]!=='employee.photo')continue
+        if(!field.hits.every(([img])=>img.closest('tr')===group.tr))continue
+        for(const [img] of field.hits){
+            img.dataset.rowPhoto=field.name
+            img.dataset.placeholder=img.src
+        }
+        group.columns.push({key:field.name,photo:true,source:'employee.photo',initial:'',label:'Фото сотрудника'})
     }
     const result=[...groups.values()]
     if(new Set(result.map(g=>g.tr)).size!==result.length)throw Error('Укажите один номер таблицы для каждой строки.')
@@ -52,7 +62,7 @@ export function inspectRows(fields,actions,names){
     return result
 }
 
-export function displayRows(group,rows){
+export function displayRows(group,rows,photos){
     const {tr,columns,copies}=group
     while(copies.length>rows.length-1 && copies.length)copies.pop().remove()
     while(copies.length<rows.length-1){
@@ -62,6 +72,10 @@ export function displayRows(group,rows){
     }
     rows.forEach((values,i)=>{
         const row=i?copies[i-1]:tr
+        for(const img of row.querySelectorAll('img[data-row-photo]')){
+            img.src=photos?.get(values[img.dataset.rowPhoto])?.src || img.dataset.placeholder
+            img.style.objectFit='cover'
+        }
         for(const mark of row.querySelectorAll('mark[data-column]')){
             const key=mark.dataset.column
             mark.textContent=mark.dataset.first?(values[key]||'{{'+key+'}}'):''
