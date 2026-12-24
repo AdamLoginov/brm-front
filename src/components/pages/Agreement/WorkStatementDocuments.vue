@@ -42,17 +42,32 @@
             <div v-else class="table-responsive">
                 <table class="table statement-table mb-0">
                     <!-- новый код chat: итоги по строкам сохранённой версии -->
-                    <thead><tr><th scope="col" class="number">№ ведомости</th><th scope="col">Позиция или группа</th><th scope="col">Месяц</th><th scope="col" class="number">Чел.-ч</th><th scope="col" class="number">Работ</th><th scope="col" class="number">Материалов</th><th scope="col">Акт</th><th scope="col"><span class="visually-hidden">Действия</span></th></tr></thead>
-                    <tbody v-for="[shop,blocks] in groups" :key="shop">
-                        <tr><th colspan="8" scope="rowgroup" class="shop">{{ shop }}</th></tr>
-                        <template v-for="[block,docs] in blocks" :key="block">
-                            <tr v-if="block"><th colspan="8" class="block">{{ block }}</th></tr>
+                    <thead><tr>
+                        <th scope="col" class="number" :aria-sort="byNumber?sortOrder:undefined">
+                            <button type="button" class="btn btn-link p-0 text-body text-decoration-none fw-semibold text-nowrap"
+                                :title="byNumber && ascending?'Сначала большие номера':'Сначала меньшие номера'" @click="sortBy(true)">
+                                № ведомости <i class="bi" :class="byNumber?sortIcon:'bi-arrow-down-up text-secondary'" aria-hidden="true"></i>
+                            </button>
+                        </th>
+                        <th scope="col">Позиция или группа</th>
+                        <th scope="col">Блок</th>
+                        <th scope="col" :aria-sort="byNumber?undefined:sortOrder">
+                            <button type="button" class="btn btn-link p-0 text-body text-decoration-none fw-semibold text-nowrap"
+                                :title="byNumber || ascending?'Сначала новые':'Сначала старые'" @click="sortBy(false)">
+                                Месяц <i class="bi" :class="byNumber?'bi-arrow-down-up text-secondary':sortIcon" aria-hidden="true"></i>
+                            </button>
+                        </th>
+                        <th scope="col" class="number">Чел.-ч</th><th scope="col" class="number">Работ</th><th scope="col" class="number">Материалов</th><th scope="col">Акт</th><th scope="col"><span class="visually-hidden">Действия</span></th>
+                    </tr></thead>
+                    <tbody v-for="{key,shop,docs} in groups" :key="key">
+                        <tr><th colspan="9" scope="rowgroup" class="shop">{{ shop }}</th></tr>
                             <tr v-for="doc in docs" :key="doc.id">
                                 <td class="number">{{ doc.number || '—' }}</td>
                                 <td><RouterLink class="fw-semibold" :to="{name:'agreement-statement',params:{id:agreementId,documentId:doc.id},query:filterQuery}">{{ label(doc) }}</RouterLink>
                                     <span v-if="doc.status==='changed'" class="badge text-bg-warning ms-1">Данные изменились</span>
                                     <span v-if="doc.status==='missing'" class="badge text-bg-secondary ms-1">Источник удалён</span>
                                 </td>
+                                <td class="text-nowrap">{{ blockName(doc) || '—' }}</td>
                                 <td class="text-nowrap">{{ month(doc) }}</td>
                                 <td class="number">{{ doc.stats?.hours.toLocaleString('ru-RU',{maximumFractionDigits:2}) ?? '—' }}</td>
                                 <td class="number">{{ doc.stats?.works ?? '—' }}</td>
@@ -69,7 +84,6 @@
                                     </ul>
                                 </div></td>
                             </tr>
-                        </template>
                     </tbody>
                 </table>
             </div>
@@ -113,8 +127,17 @@ const month=d=>d.period?new Date(d.period+'-01T12:00:00').toLocaleDateString('ru
 // новый код chat: варианты цехов для выгрузки берём по всему договору.
 // новый код chat: фильтры сопровождают переход к документу и обратно.
 const search=ref(String(route.query.q || '')),selectedShop=ref(String(route.query.shop || '')),selectedBlock=ref(route.query.block ?? null);
-const filterQuery=computed(()=>({...route.query,q:search.value || undefined,shop:selectedShop.value || undefined,block:selectedBlock.value ?? undefined}));
-watch([search,selectedShop,selectedBlock],()=>router.replace({query:filterQuery.value}));
+const byNumber=ref(['asc','desc'].includes(route.query.numberSort));
+const ascending=ref((byNumber.value?route.query.numberSort:route.query.periodSort)==='asc');
+const sortOrder=computed(()=>ascending.value?'ascending':'descending');
+const sortIcon=computed(()=>ascending.value?'bi-arrow-up':'bi-arrow-down');
+function sortBy(number){
+    ascending.value=byNumber.value===number?!ascending.value:number;
+    byNumber.value=number;
+}
+const filterQuery=computed(()=>({...route.query,q:search.value || undefined,shop:selectedShop.value || undefined,block:selectedBlock.value ?? undefined,
+    periodSort:!byNumber.value && ascending.value?'asc':undefined,numberSort:byNumber.value?(ascending.value?'asc':'desc'):undefined}));
+watch([search,selectedShop,selectedBlock,ascending,byNumber],()=>router.replace({query:filterQuery.value}));
 const shopName=d=>d.workshop_name || 'Цех не определён';
 const blockName=d=>d.kind==='shop'?'':d.block_name || 'Блок не определён';
 const shopNames=computed(()=>[...new Set(items.value.map(shopName))].sort(compare));
@@ -126,15 +149,20 @@ const visibleItems=computed(()=>{
         && (!query || [label(d),d.title].join(' ').toLocaleLowerCase('ru').includes(query)));
 });
 const groups=computed(()=>{
-    const shops=new Map();
-    const sorted=[...visibleItems.value].sort((a,b)=>compare(shopName(a),shopName(b))||compare(blockName(a),blockName(b))||compare(label(a),label(b))||compare(b.period,a.period));
+    const shops=[];
+    const direction=ascending.value?1:-1;
+    const sorted=[...visibleItems.value].sort((a,b)=>
+        (byNumber.value && (Number(!!b.number)-Number(!!a.number) || direction*((a.number || 0)-(b.number || 0)))) ||
+        Number(!!b.period)-Number(!!a.period) ||
+        direction*compare(a.period || '',b.period || '') ||
+        compare(shopName(a),shopName(b)) || compare(blockName(a),blockName(b)) || compare(label(a),label(b)));
     for(const doc of sorted){
         const shop=shopName(doc);
-        const block=blockName(doc);
-        if(!shops.has(shop))shops.set(shop,new Map());
-        const blocks=shops.get(shop);
-        if(!blocks.has(block))blocks.set(block,[]);
-        blocks.get(block).push(doc);
+        const last=shops.at(-1);
+        if(!last || last.shop!==shop || (!byNumber.value && last.period!==doc.period)){
+            shops.push({key:doc.id,shop,period:doc.period,docs:[]});
+        }
+        shops.at(-1).docs.push(doc);
     }
     return shops;
 });
@@ -178,7 +206,6 @@ onBeforeUnmount(()=>controller.abort());
 .statement-table {min-width:500px}
 .statement-table th,.statement-table td {padding:12px;vertical-align:top}
 .statement-table thead th,.statement-table .shop {background:#f8f9fa;font-weight:600}
-.statement-table .block {padding-block:6px;color:#495057;font-weight:600}
 .statement-table .number {width:1%;text-align:center;white-space:nowrap}
 .statement-table a {color:#212529;text-decoration:none;overflow-wrap:anywhere}
 .statement-table a:hover {color:var(--bs-primary);text-decoration:underline}
