@@ -113,6 +113,13 @@
                     </label>
                 </div>
             </fieldset>
+            <label v-if="validDraft && isNameField(draft)" class="d-block mt-3">
+                <span class="form-label">Падеж</span>
+                <select v-model="nameCase" class="form-select form-select-sm" :disabled="saving">
+                    <option v-for="[code,title] in nameCases" :key="code" :value="code">{{ title }}</option>
+                </select>
+                <span class="form-text d-block">{{ nameCases.find(c=>c[0]===nameCase)?.[2] }}</span>
+            </label>
             <div v-if="!selectedPhoto && validDraft && source==='system' && draft!=='system.row_number'" class="mt-3">
                 <label for="word-field-name" class="form-label fw-semibold mb-1">Наименование поля</label>
                 <input id="word-field-name" v-model="draftName" type="text" required maxlength="120" :disabled="saving"
@@ -145,7 +152,7 @@
 <script setup>
 import {computed,onBeforeUnmount,ref,shallowRef,watch,watchEffect} from 'vue'
 import {defineAsyncComponent,nextTick} from 'vue'
-import {employeeFields} from './wordEmployee.js'
+import {employeeFields,isNameField,nameCases} from './wordEmployee.js'
 import WorkOrderDialog from './Agreement/WorkOrderDialog.vue'
 import {inspectRows,displayRows} from './wordTableRows.js'
 import WordMark from './WordMark.vue'
@@ -333,7 +340,16 @@ const toolbarFields=computed(()=>{
     return result
 })
 const previewDate=ref(''),dateFormat=ref('system.parts_numeric_full'),samples=ref({})
-const assigned=name=>datePart(name)?undefined:(isPhoto(name)?photoOptions:choices).find(option=>option.id===props.actions?.[name])
+const nameCase=ref('')
+const assigned=name=>{
+    if(datePart(name))return
+    const id=props.actions?.[name]
+    const suffix=nameCases.find(([code])=>code && id?.endsWith('.'+code))
+    const base=suffix?id.slice(0,-suffix[0].length-1):id
+    const option=(isPhoto(name)?photoOptions:choices).find(item=>item.id===base)
+    if(option && suffix && isNameField(base))return {id,name:option.name+' · '+suffix[1],base,suffix:suffix[0]}
+    return option
+}
 const savedName=key=>assigned(key)?.id.startsWith('system.') && Object.hasOwn(props.fieldNames,key)?props.fieldNames[key]:''
 const fieldLabel=name=>isPhoto(name)?(savedName(name) || assigned(name)?.name || "Фото")+" {{"+name.slice(6)+"}}":'{{'+(savedName(name) || assigned(name)?.name.toLocaleLowerCase('ru-RU') || name)+'}}'
 const draftName=ref('')
@@ -379,7 +395,9 @@ const hint=computed(()=>selectedPhoto.value?"Размер и расположе�
 function openAction(){
     query.value=''
     draftName.value=savedName(selected.value)
-    draft.value=assigned(selected.value)?.id || (selectedPhoto.value?'employee.photo':'system.date')
+    const current=assigned(selected.value)
+    nameCase.value=current?.suffix || ''
+    draft.value=current?.base || current?.id || (selectedPhoto.value?'employee.photo':'system.date')
     source.value=draft.value.split('.')[0]
     if(selectedDate.value){
         const {format,label}=dateConfig.value
@@ -395,6 +413,7 @@ function closeAction(){
 }
 async function applyAction(action){
     if(saving.value || !props.canAssign || (action && (!validDraft.value || !validName.value)))return
+    if(isNameField(action) && nameCase.value)action+='.'+nameCase.value
     const next={...props.actions,[selected.value]:action}
     const labels={...props.fieldNames,[selected.value]:draftName.value.trim()}
     if(selectedDate.value){
