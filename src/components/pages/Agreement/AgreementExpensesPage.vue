@@ -184,7 +184,10 @@
                     <!-- новый код chat: статус после сотрудника, только у личных расходов -->
                     <div class="expense-status-column"><span v-if="item.account === 'employee'" class="badge border rounded-5 bg-white fw-normal" :class="item.is_reimbursed ? 'text-success border-success' : 'text-warning border-warning'">{{ item.is_reimbursed ? 'Возмещён' : 'Не возмещён' }}</span><span v-else>—</span></div> <!-- новый код chat -->
                     <div class="expense-category-column"><span class="expense-category-tag">{{ expenseCategoryName(item.category_id) }}</span></div> <!-- новый код chat: тег как у специализаций -->
-                    <div class="col-3 text-break">{{ item.name }}</div> <!-- новый код chat -->
+                    <div class="col-3 text-break">
+                        <RouterLink v-if="item.order_id" :to="{name:'orders',params:{id:route.params.id},query:{order:item.order_id}}">{{ item.name }}</RouterLink>
+                        <template v-else>{{ item.name }}</template>
+                    </div>
                     <div class="col-1 d-flex justify-content-end">
                         <div class="btn-group">
                             <button class="btn p-0 border-0" type="button" data-bs-toggle="dropdown" aria-expanded="false"> <!-- новый код chat: меню без рамки -->

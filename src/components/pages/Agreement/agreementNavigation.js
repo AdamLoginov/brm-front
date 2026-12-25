@@ -35,5 +35,12 @@ export const navigationGroups = [
             {label: 'Расходы', route: 'expenses', icon: 'bi-receipt'},
         ],
     },
+    {
+        title: 'Заказы и товары',
+        items: [
+            {label: 'Заказы', route: 'orders', icon: 'bi-cart3'},
+            {label: 'Товары', route: 'order-products', icon: 'bi-box-seam'},
+        ],
+    },
 ];
 // --------- конец нового кода chat

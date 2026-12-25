@@ -12,13 +12,13 @@
           <button class="btn btn-outline-primary btn-sm" @click="editingSupplier=true">Редактировать</button></header>
         <dl class="company-info mb-0">
           <div><dt>Сайт</dt><dd><a v-if="siteUrl" :href="siteUrl" target="_blank" rel="noopener">{{ supplier.link }}</a><span v-else>{{ supplier.link || '—' }}</span></dd></div>
-          <div><dt>Категории товаров</dt><dd class="d-flex flex-wrap gap-1">
+          <div v-if="!supplier.marketplace"><dt>Категории товаров</dt><dd class="d-flex flex-wrap gap-1">
             <span v-for="category in supplier.category_suppliers" :key="category.ID" class="category">{{ category.name }}</span>
             <span v-if="!supplier.category_suppliers?.length">—</span>
           </dd></div>
         </dl>
       </section>
-      <section class="panel mt-3">
+      <section v-if="!supplier.marketplace" class="panel mt-3">
         <header class="d-flex align-items-center justify-content-between flex-wrap gap-2 p-3">
           <h2 class="h6 fw-semibold mb-0">Контактные лица <span class="text-secondary">{{ managers.length }}</span></h2>
           <button class="btn btn-primary btn-sm" @click="router.replace({query:{...route.query,manager:'new'}})"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Добавить менеджера</button>
@@ -45,7 +45,35 @@
         </div>
       </section>
       <!-- новый код chat: изменение реквизитов и карточек на странице компании -->
-      <ManagerCardCreatePage v-if="route.query.manager==='new' || editedManager" :key="supplier.ID+'-'+route.query.manager" :supplier="supplier" :manager="editedManager" @close="closeManager" @saved="managerCreated"/>
+      <section class="panel mt-3">
+        <h2 class="h6 fw-semibold d-flex gap-2 align-items-center p-3 mb-0">
+          <i class="bi bi-clock-history text-primary"></i>История заказов
+          <span class="badge rounded-pill bg-primary-subtle text-primary">{{ supplier.orders?.length || 0 }}</span>
+        </h2>
+        <div v-if="supplier.orders?.length" class="table-responsive">
+          <table class="table table-sm align-middle mb-0">
+            <thead class="table-light"><tr><th class="ps-3">Заказ</th><th>Договор</th><th>Позиции</th><th>Получатель</th><th>Доставка</th><th>Оплата</th></tr></thead>
+            <tbody><tr v-for="order in supplier.orders" :key="order.ID">
+              <td class="ps-3 text-nowrap">№ {{ order.ID }}<small class="d-block text-secondary">{{ new Date(order.CreatedAt).toLocaleDateString('ru-RU') }}</small></td>
+              <td>{{ order.Agreement }}</td>
+              <td class="text-break">
+                <div v-for="(item,i) in order.Items" :key="i">{{ item.Name }} · {{ item.Quantity }} {{ item.Unit }}</div>
+                <small class="text-secondary">{{ order.Comment || order.Message }}</small>
+              </td>
+              <td>{{ order.Recipient || '—' }}</td>
+              <td>
+                <template v-if="order.Items?.some(item=>item.DeliveryDate)">
+                  <div v-for="(item,i) in order.Items" :key="i">{{ item.DeliveryDate?.split('-').reverse().join('.') || '—' }}</div>
+                </template>
+                <template v-else>{{ order.DeliveryDate?.split('-').reverse().join('.') || '—' }}</template>
+              </td>
+              <td class="pe-3"><span class="badge" :class="order.IsPaid?'text-bg-success':'text-bg-light'">{{ order.IsPaid?'Оплачен':'Не оплачен' }}</span></td>
+            </tr></tbody>
+          </table>
+        </div>
+        <p v-else class="px-3 text-secondary">Нет доступных заказов</p>
+      </section>
+      <ManagerCardCreatePage v-if="!supplier.marketplace && (route.query.manager==='new' || editedManager)" :key="supplier.ID+'-'+route.query.manager" :supplier="supplier" :manager="editedManager" @close="closeManager" @saved="managerCreated"/>
       <SuplerCreatePage v-if="editingSupplier" :supplier="supplier" @close="editingSupplier=false" @saved="supplierSaved" @categories-changed="id=>supplier.category_suppliers=(supplier.category_suppliers || []).filter(c=>c.ID!==id)"/>
     </template>
     <div v-if="notice" role="status" class="copy-notice" :class="copyFailed?'text-danger':'text-success'">{{ notice }}</div>

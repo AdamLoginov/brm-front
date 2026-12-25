@@ -9,7 +9,11 @@
         <label class="form-label w-100 mt-2">Сайт
           <input v-model.trim="link" class="form-control form-control-sm mt-1" placeholder="example.ru">
         </label>
-        <fieldset class="mt-3 border rounded-3 p-3">
+        <label class="d-flex align-items-center justify-content-between gap-2 bg-light rounded-3 px-3 py-2 mt-2">
+          <span class="fw-semibold small"><i class="bi bi-shop me-2 text-primary" aria-hidden="true"></i>Маркетплейс</span>
+          <span class="form-check form-switch mb-0"><input v-model="marketplace" class="form-check-input" type="checkbox" role="switch"></span>
+        </label>
+        <fieldset v-if="!marketplace" class="mt-3 border rounded-3 p-3">
           <legend class="float-none w-auto px-1 fs-6 mb-0">Категории товаров</legend>
           <div class="input-group input-group-sm mb-2">
             <input v-model.trim="newCategory" class="form-control" aria-label="Название новой категории" placeholder="Новая категория" @keydown.enter.prevent="addCategory">
@@ -38,7 +42,8 @@ import {ref,onMounted} from 'vue';
 import WorkOrderDialog from './Agreement/WorkOrderDialog.vue';
 import api from '../../api';
 const emit=defineEmits(['saved','close','categories-changed']);
-const props=defineProps({supplier:Object}); // новый код chat: существующие реквизиты компании
+const props=defineProps({supplier:Object});
+const marketplace=ref(props.supplier?.marketplace ?? false);
 const name=ref(props.supplier?.Name || ''),link=ref(props.supplier?.link || ''),newCategory=ref(''),categories=ref([]),selected=ref((props.supplier?.category_suppliers || []).map(c=>c.ID));
 const busy=ref(false),loading=ref(true),error=ref('');
 async function load(){
@@ -67,7 +72,7 @@ function removeCategory(cat){
 function save(){
   if(!name.value || loading.value)return;
   return action(async()=>{
-    const payload={name:name.value,link:link.value,category_id:selected.value};
+    const payload={name:name.value,link:link.value,marketplace:marketplace.value,category_id:marketplace.value?[]:selected.value};
     if(props.supplier)await api.put('/supplier/'+props.supplier.ID,payload);
     else await api.post('/supplier/create',payload);
     emit('saved');

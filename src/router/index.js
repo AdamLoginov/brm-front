@@ -26,8 +26,6 @@ import SupplierDetailPage from '../components/pages/SupplierDetailPage.vue'
 
 // Заказы
 import OrdersPage from '../components/pages/OrdersPage.vue'
-import CreateOrderPage from '../components/pages/CreateOrderPage.vue'
-import OrderCheckPage from '../components/pages/OrderCheckPage.vue'
 
 // Дилоги
 import DialogsPage from '../components/pages/DialogsPage.vue'
@@ -100,6 +98,8 @@ const routes = [
     component: AgreementSalaryPage,
     meta: {requiresAuth: true},
     children: [
+      { path: 'orders', name: 'orders', component: OrdersPage },
+      { path: 'orders/products', name: 'order-products', component: OrdersPage },
       { path: 'work-plan', name:'agreement-work-plan', component: () => import('../components/pages/Agreement/AgreementWorkPlan.vue') },
       { path: 'work-list', name: 'agreement-work-list', component: () => import('../components/pages/Agreement/AgreementWorkListPage.vue') },
       { path: 'work-orders', name: 'agreement-work-orders', component: () => import('../components/pages/Agreement/AgreementWorkOrderPage.vue') }, // новый код chat
@@ -138,7 +138,6 @@ const routes = [
   //expenses
 
   //order
-  { path: '/agreements/orders/:id/check', name: 'order-check', component: OrderCheckPage, meta:{requiresAuth: true} },
   
   //Договоры
   { 
@@ -167,8 +166,7 @@ const routes = [
     } 
   },
   
-  { path: '/agreements/:id/orders/create', name: 'order-create', component: CreateOrderPage, meta:{requiresAuth: true} },
-  { path: '/agreements/:id/orders', name: 'orders', component: OrdersPage, meta:{requiresAuth: true} },
+  { path: '/agreements/:id/orders/create', redirect: to => ({name:'orders',params:{id:to.params.id},query:{...to.query,create:'1'}}) },
   { path: '/agreements/:id/estimates/create', name: 'estimate-create', component: EstimatesCreatePage, meta:{requiresAuth: true} },
   { path: '/agreements/:id/estimates', name: 'estimates', component: EstimatesPage, meta:{requiresAuth: true} },
   { path: '/agreements/create', name: 'agreement-create', component: AgreementCreatePage, meta:{requiresAuth: true} },

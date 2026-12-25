@@ -19,7 +19,7 @@
             <td class="text-center text-secondary">{{ index+1 }}</td>
             <td><RouterLink class="fw-semibold" :to="{name:'supplier-detail',params:{id:supplier.ID}}">{{ supplier.Name }}</RouterLink></td>
             <td><a v-if="website(supplier.link)" :href="website(supplier.link)" target="_blank" rel="noopener">{{ supplier.link }}</a><span v-else>{{ supplier.link || '—' }}</span></td>
-            <td><div v-if="supplier.category_suppliers?.length" class="d-flex flex-wrap gap-1"><span v-for="cat in supplier.category_suppliers" :key="cat.ID" class="category">{{ cat.name }}</span></div><span v-else>—</span></td>
+            <td><span v-if="supplier.marketplace" class="badge text-primary bg-primary-subtle fw-normal"><i class="bi bi-shop me-1"></i>Маркетплейс</span><div v-else-if="supplier.category_suppliers?.length" class="d-flex flex-wrap gap-1"><span v-for="cat in supplier.category_suppliers" :key="cat.ID" class="category">{{ cat.name }}</span></div><span v-else>—</span></td>
             <td class="text-end"><div class="dropdown">
               <button class="btn btn-sm border-0" data-bs-toggle="dropdown" data-bs-config='{"popperConfig":{"strategy":"fixed"}}' aria-expanded="false" :aria-label="'Действия с поставщиком '+supplier.Name"><i class="bi bi-three-dots-vertical"></i></button>
               <ul class="dropdown-menu dropdown-menu-end"><li><button class="dropdown-item text-danger" :disabled="deleting" @click="remove(supplier)">Удалить</button></li></ul>
@@ -40,7 +40,7 @@ const route=useRoute(),router=useRouter();
 const items=ref([]),search=ref(''),loading=ref(false),deleting=ref(false),error=ref('');
 const visible=computed(()=>{
   const query=search.value.toLocaleLowerCase('ru');
-  return items.value.filter(s=>[s.Name,...(s.category_suppliers || []).map(c=>c.name)].some(v=>v?.toLocaleLowerCase('ru').includes(query)));
+  return items.value.filter(s=>[s.Name,...(s.marketplace?['Маркетплейс']:(s.category_suppliers || []).map(c=>c.name))].some(v=>v?.toLocaleLowerCase('ru').includes(query)));
 });
 function website(value){
   if(!value?.trim())return '';

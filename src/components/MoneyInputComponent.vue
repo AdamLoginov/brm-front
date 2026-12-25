@@ -1,6 +1,6 @@
 <!-- --------- новый код chat: денежное поле с группировкой разрядов и обычным v-model -->
 <template>
-    <input ref="inputElement" type="text" :inputmode="allowExpressions ? 'text' : 'decimal'" :value="displayValue" @input="handleInput" @keydown="handleDelete" @focus="showExpression" @blur="resolveExpression" @compositionend="handleInput"> <!-- новый код chat: возврат формулы при фокусе -->
+    <input ref="inputElement" type="text" :inputmode="allowExpressions ? 'text' : 'decimal'" :value="displayValue" @input="handleInput" @keydown="handleDelete" @focus="showExpression" @blur="resolveExpression" @compositionend="handleInput">
 </template>
 
 <script setup>

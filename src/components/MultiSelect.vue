@@ -31,6 +31,7 @@
                 <label class="form-check-label" :for="`${singleGroup}-all`"> Выбрать все </label> <!-- новый код chat -->
             </div>
 
+            <slot name="search-action" :query="search" :select="toggle" />
             <!-- Список -->
             <template v-for="(option,index) in filteredOptions" :key="option[valueKey]">
             <div v-if="groupLabel && (!index || groupLabel(option) !== groupLabel(filteredOptions[index-1]))" class="small fw-semibold text-secondary px-2 pt-2">{{ groupLabel(option) }}</div>
