@@ -15,9 +15,10 @@ export const navigationGroups = [
         ],
     },
     {
-        title: 'Контакты',
+        title: 'Контакты и документы',
         items: [
             {label: 'Контакты', route: 'agreement-contacts', icon: 'bi-person-lines-fill'},
+            {label: 'Документы', route: 'agreement-files', icon: 'bi-folder2-open'},
         ],
     },
     {

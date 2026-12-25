@@ -119,6 +119,7 @@ const routes = [
       { path: 'documents/transfers/:transferId', name: 'agreement-transfer', component: () => import('../components/pages/Agreement/TransferActs.vue') }, // новый код chat
       { path: 'documents/acts/:actId', name: 'agreement-completed-act', component: () => import('../components/pages/Agreement/CompletedWorkActPage.vue') }, // новый код chat
       { path: 'documents/statements/:documentId', name: 'agreement-statement', component: () => import('../components/pages/Agreement/WorkStatementDocumentPage.vue') }, // новый код chat
+      { path: 'files', name: 'agreement-files', component: () => import('../components/pages/Agreement/Files/AgreementFilesPage.vue') },
       { path: 'contacts', name: 'agreement-contacts', component: () => import('../components/pages/Agreement/AgreementContactsPage.vue') }, // новый код chat: контакты в панели договора
       { path: '', redirect: to => ({name: 'agreement-salary-accruals', params: {id: to.params.id}}) },
       { path: 'timesheet', name: 'agreement-timesheet-detail', component: AgreementEmployee }, // новый код chat: табель внутри общей оболочки
