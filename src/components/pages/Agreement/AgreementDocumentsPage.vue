@@ -3,7 +3,7 @@
     <section class="border rounded-3 bg-white p-3" aria-labelledby="agreement-documents-title">
         <!-- новый код chat: настройки подписантов и переключатель документов -->
         <header class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
-            <h2 id="agreement-documents-title" class="h5 mb-0">Документы</h2>
+            <h2 id="agreement-documents-title" class="h5 mb-0">Выполнение</h2>
             <div class="dropdown">
                 <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle signer-toggle"
                     :class="{active: signerSettingsOpen}" data-bs-toggle="dropdown" aria-expanded="false">

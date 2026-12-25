@@ -37,13 +37,24 @@
                                     <button v-if="form.employee_card_id" type="button" class="btn btn-sm btn-link p-0 mt-1" @click="form.employee_card_id = null">Снять закрепление</button>
                                 </div>
                                 <div class="col-12">
-                                    <label for="tool-create-status" class="form-label">Статус</label>
+                                    <label for="tool-create-status" class="form-label">Состояние</label>
                                     <select id="tool-create-status" v-model="form.status" class="form-select form-select-sm">
                                         <option value="new">Новое</option>
                                         <option value="good">Хорошее</option>
                                         <option value="satisfactory">Удовлетворительное</option>
                                         <option value="broken">Сломано</option>
                                     </select>
+                                </div>
+                                <div class="col-sm-5">
+                                    <label for="tool-usage" class="form-label">Статус</label>
+                                    <select id="tool-usage" v-model="form.usage_status" class="form-select form-select-sm">
+                                        <option value="in_use">В работе</option>
+                                        <option value="storage">На хранении</option>
+                                    </select>
+                                </div>
+                                <div class="col-sm-7">
+                                    <label for="tool-location" class="form-label">Местонахождение</label>
+                                    <input id="tool-location" v-model="form.location" maxlength="255" class="form-control form-control-sm" placeholder="Например, склад № 2">
                                 </div>
                             </div>
                         </fieldset>
@@ -73,13 +84,13 @@ const toolID = ref(null), employees = ref([]), loadingEmployees = ref(false);
 let employeeRequest = 0;
 const employeeLabel = employee => [employee.surname, employee.name, employee.middle_name].filter(Boolean).join(' ') || `Сотрудник №${employee.ID}`;
 const selectedEmployee = computed({get: () => form.employee_card_id ? [form.employee_card_id] : [], set: ids => { form.employee_card_id = ids[0] || null; }});
-const form = reactive({ agreement_id: null, name: '', inv_number: '', serial_number: '', status: 'new', employee_card_id: null, inspection_date: '', next_inspection_date: '' });
+const form = reactive({ agreement_id: null, name: '', inv_number: '', serial_number: '', status: 'new', usage_status: 'in_use', location: '', employee_card_id: null, inspection_date: '', next_inspection_date: '' });
 let modal, disposed = false;
 // --------- новый код chat: заполнение формы и загрузка сотрудников всех договоров
 const open = async(tool = null) => {
     if (busy.value) return;
     error.value = ''; toolID.value = tool?.ID || null;
-    Object.assign(form, {agreement_id:Number(props.agreementId || tool?.agreement_id) || null, name:tool?.name || '', inv_number:tool?.inv_number || '', serial_number:tool?.serial_number || '', status:tool?.status || 'new', employee_card_id:tool?.employee_card_id || null, inspection_date:tool?.inspection_date || '', next_inspection_date:tool?.next_inspection_date || ''});
+    Object.assign(form, {agreement_id:Number(props.agreementId || tool?.agreement_id) || null, name:tool?.name || '', inv_number:tool?.inv_number || '', serial_number:tool?.serial_number || '', status:tool?.status || 'new', usage_status:tool?.usage_status || 'in_use', location:tool?.location || '', employee_card_id:tool?.employee_card_id || null, inspection_date:tool?.inspection_date || '', next_inspection_date:tool?.next_inspection_date || ''});
     modal ||= new Modal(element.value, { backdrop: 'static', keyboard: false });
     modal.show();
     const request = ++employeeRequest;

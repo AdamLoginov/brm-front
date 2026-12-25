@@ -3,9 +3,16 @@
     <div>
         <!-- --------- новый код chat: фильтры и таблица ответственных и проверок -->
         <div class="row g-2 align-items-center mb-3"> <!-- новый код chat: создание в общей строке фильтров -->
-            <div class="col-12 col-xl"><input v-model="filterData.searchQuery" type="search" class="form-control form-control-sm" placeholder="Наименование, инвентарный или серийный №" aria-label="Поиск по наименованию, инвентарному или серийному номеру"></div> <!-- новый код chat: поиск по трём полям -->
-            <div class="col-6 col-md-4 col-xl-2"><select v-model="filterData.status" class="form-select form-select-sm" aria-label="Состояние инструмента"><option value="">Все состояния</option><option value="new">Новое</option><option value="good">Хорошее</option><option value="satisfactory">Удовлетворительное</option><option value="broken">Сломано</option></select></div>
-            <div class="col-6 col-md-4 col-xl-2"><select v-model="inspectionFilter" class="form-select form-select-sm" aria-label="Срок проверки"><option value="">Все проверки</option><option value="due">Просрочена</option><option value="valid">Срок не наступил</option><option value="none">Дата не указана</option></select></div>
+            <div class="col-12 col-xl"><input v-model="filterData.searchQuery" type="search" class="form-control form-control-sm" placeholder="Название, номер или место" aria-label="Поиск по наименованию, номеру или местонахождению"></div>
+            <div class="col-6 col-md-4 col-xl-auto"><select v-model="filterData.status" class="form-select form-select-sm" aria-label="Состояние инструмента"><option value="">Все состояния</option><option value="new">Новое</option><option value="good">Хорошее</option><option value="satisfactory">Удовлетворительное</option><option value="broken">Сломано</option></select></div>
+            <div class="col-6 col-md-4 col-xl-auto">
+                <select v-model="filterData.usage" class="form-select form-select-sm" aria-label="Статус инструмента">
+                    <option value="">Все статусы</option>
+                    <option value="in_use">В работе</option>
+                    <option value="storage">На хранении</option>
+                </select>
+            </div>
+            <div class="col-6 col-md-4 col-xl-auto"><select v-model="inspectionFilter" class="form-select form-select-sm" aria-label="Срок проверки"><option value="">Все проверки</option><option value="due">Просрочена</option><option value="valid">Срок не наступил</option><option value="none">Дата не указана</option></select></div>
             <!-- новый код chat: ответственный из списка закреплённых за инструментами сотрудников -->
             <div class="col-12 col-md-4 col-xl-2">
                 <!-- новый код chat: выбор нескольких сотрудников с поиском по полному ФИО -->
@@ -22,19 +29,24 @@
         <div v-if="listError" class="alert alert-danger" role="alert">{{ listError }}</div>
         <div class="col-12 table-responsive tools-table-wrap">
             <table class="table table-sm align-middle mb-0 tools-table">
-                <thead><tr><th class="text-center">№</th><th class="text-center">Состояние</th><th class="tool-name-column">Наименование</th><th>Инвентарный №</th><th>Серийный №</th><th v-if="isGlobal">Договор</th><th>Ответственный</th><th>Дата проверки</th><th>Следующая проверка</th><th></th></tr></thead> <!-- новый код chat: широкое наименование, остальные заголовки без переноса -->
+                <thead><tr><th class="text-center">№</th><th class="text-center">Состояние</th><th class="text-center">Статус</th><th class="tool-name-column">Наименование</th><th>Инвентарный №</th><th>Серийный №</th><th>Местонахождение</th><th v-if="isGlobal">Договор</th><th>Ответственный</th><th>Дата проверки</th><th>Следующая проверка</th><th></th></tr></thead> <!-- новый код chat: широкое наименование, остальные заголовки без переноса -->
                 <tbody>
                     <tr v-for="(tool, index) in filter" :key="tool.ID" :class="{'tool-inspection-due':isInspectionDue(tool)}">
                         <td class="text-center">{{ index + 1 }}</td> <!-- новый код chat: номер по центру -->
                         <td class="text-center"><span class="tool-status border rounded-pill" :class="{new:'text-success border-success',good:'text-success border-success',satisfactory:'text-warning-emphasis border-warning',broken:'text-danger border-danger'}[tool.status]">{{ {new:'Новое',good:'Хорошее',satisfactory:'Удовлетв.',broken:'Сломано'}[tool.status] }}</span></td> <!-- новый код chat: состояние по центру -->
+                        <td class="text-center">
+                            <span v-if="tool.usage_status === 'storage'" class="tool-status rounded-pill text-bg-warning">На хранении</span>
+                            <span v-else class="tool-status rounded-pill text-bg-success">В работе</span>
+                        </td>
                         <td class="tool-name-column">{{ tool.name }}</td><td>{{ tool.inv_number || '—' }}</td><td>{{ tool.serial_number || '—' }}</td> <!-- новый код chat: перенос только наименования -->
+                        <td class="tool-location">{{ tool.location || '—' }}</td>
                         <td v-if="isGlobal"><router-link :to="{name:'agreement',params:{id:tool.agreement_id}}">{{ agreementLabel(tool.agreement_id) }}</router-link></td>
                         <td><router-link v-if="tool.employee_card && employeeRights.view_employees" :to="{name:'employee-card-detail',params:{id:tool.employee_card_id}}">{{ employeeName(tool.employee_card) }}</router-link><span v-else-if="tool.employee_card">{{ employeeName(tool.employee_card) }}</span><span v-else>—</span></td> <!-- новый код chat: прочерк, если ответственный не назначен -->
                         <td>{{ displayDate(tool.inspection_date) }}</td>
                         <td>{{ displayDate(tool.next_inspection_date) }}<i v-if="isInspectionDue(tool)" class="bi bi-exclamation-circle text-danger ms-1" title="Требуется проверка" role="img" aria-label="Требуется проверка"></i></td> <!-- новый код chat: индикатор проверки в одной строке с датой -->
                         <td>
                             <div class="dropdown">
-                                <button class="btn btn-sm border-0" type="button" data-bs-toggle="dropdown" aria-label="Действия с инструментом" @focus="prepareToolMenu" @click="prepareToolMenu"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button> <!-- новый код chat: меню вне обрезаемой области таблицы -->
+                                <button class="btn btn-sm border-0 text-secondary" type="button" data-bs-toggle="dropdown" aria-label="Дополнительно" title="Дополнительно" @focus="prepareToolMenu" @click="prepareToolMenu"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button>
                                 <ul class="dropdown-menu dropdown-menu-end">
                                     <li><button class="dropdown-item" @click="createModal.open(tool)">Изменить</button></li>
                                     <li><button class="dropdown-item text-danger" @click="deleteToolHandler(tool.ID)">Удалить</button></li>
@@ -42,7 +54,7 @@
                             </div>
                         </td>
                     </tr>
-                    <tr v-if="!filter.length"><td :colspan="isGlobal ? 10 : 9" class="text-center py-4">Инструменты не найдены</td></tr>
+                    <tr v-if="!filter.length"><td :colspan="isGlobal ? 12 : 11" class="text-center py-4">Инструменты не найдены</td></tr>
                 </tbody>
             </table>
         </div>
@@ -87,6 +99,7 @@ onBeforeUnmount(() => { listVersion++; });
 // --------- конец нового кода chat
 
 const filterData = ref({
+    usage: '',
     status: "",
     searchQuery: ""
 });
@@ -164,7 +177,7 @@ const filter = computed(() => {
     return tools.value.filter(item => {
         const matchesTools = !filterData.value.status || item.status === filterData.value.status;
         // новый код chat: совпадение по любому из трёх полей, без учёта регистра
-        const matchesQuery = !query || [item.name, item.inv_number, item.serial_number]
+        const matchesQuery = !query || [item.name, item.inv_number, item.serial_number, item.location]
             .some(value => String(value ?? '').toLowerCase().includes(query));
         // новый код chat: фильтр сроков проверки, включая сегодняшний день
         const matchesInspection = !inspectionFilter.value
@@ -175,14 +188,14 @@ const filter = computed(() => {
         const matchesEmployee = !employeeFilter.value.length || employeeFilter.value.includes(
             item.employee_card ? String(item.employee_card_id) : 'none'); // новый код chat: совпадение с любым выбранным сотрудником
         const matchesAgreement = !isGlobal.value || !agreementFilter.value || String(item.agreement_id) === agreementFilter.value; // новый код chat
-        return matchesTools && matchesQuery && matchesInspection && matchesEmployee && matchesAgreement;
+        return (!filterData.value.usage || (item.usage_status || 'in_use') === filterData.value.usage) && matchesTools && matchesQuery && matchesInspection && matchesEmployee && matchesAgreement;
     })
 }); 
 
 // новый код chat: переход между МТР и договором обновляет список и сбрасывает фильтры
 watch(() => route.fullPath, () => {
     tools.value = []; agreements.value = []; agreementFilter.value = '';
-    filterData.value = {status:'',searchQuery:''}; employeeFilter.value = []; inspectionFilter.value = '';
+    filterData.value = {usage:'',status:'',searchQuery:''}; employeeFilter.value = []; inspectionFilter.value = '';
     getAgreementToolsHandler();
 }, {immediate:true});
 </script>
@@ -203,9 +216,20 @@ watch(() => route.fullPath, () => {
 /* --------- новый код chat: ширина по содержимому, свободное место — наименованию */
 .tools-table { width: 100%; }
 .tools-table td, .tools-table th { padding: 8px; width: 1%; white-space: nowrap; }
-.tools-table .tool-name-column { width: 33.333333%; min-width: 240px; white-space: normal; overflow-wrap: anywhere; } /* новый код chat: более узкое наименование, ориентир col-4 */
+.tools-table .tool-location { min-width: 135px; max-width: 240px; white-space: normal; overflow-wrap: anywhere; }
+.tools-table .tool-name-column { width: 23%; min-width: 240px; white-space: normal; overflow-wrap: anywhere; } /* новый код chat: более узкое наименование, ориентир col-4 */
 /* --------- конец нового кода chat */
 .tools-table .tool-inspection-due > td { background: #f8d7da; }
+.tools-table th:last-child, .tools-table td:last-child:not([colspan]) {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    border-left: 1px solid var(--bs-border-color);
+}
+.tools-table td:last-child:not([colspan]) { background-color: var(--bs-body-bg); }
+.tools-table .tool-inspection-due > td:last-child { background-color: #f8d7da; }
+.tools-table td:last-child:has(.dropdown-menu.show) { z-index: 3; }
+.tools-table .dropdown > button { min-width: 32px; min-height: 32px; }
 .tool-status { display: inline-block; font-size: 10px; line-height: 1.3; padding: 3px 6px; white-space: nowrap; }
 /* новый код chat: ссылки ответственного используют стандартные цвета Bootstrap */
 .tools-table small { font-size: 11px; }

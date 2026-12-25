@@ -16,6 +16,7 @@ export const routeSections = {
  'agreement-salary-advances':'advances','agreement-employee-advance':'advances','agreement-salary-alimony':'alimony',
  'agreement-salary-bonuses':'bonuses','agreement-salary-penalties':'penalties','agreement-salary-debts':'debts',
  expenses:'expenses',orders:'orders','order-create':'orders',estimates:'estimates','estimate-create':'estimates',
+ 'agreement-machinery':'tools',
  'agreement-tools':'tools','agreement-ppe':'ppe','agreement-consumables':'consumables','agreement-payment':'payment',
  agreement:'','agreement-update':'',
 };

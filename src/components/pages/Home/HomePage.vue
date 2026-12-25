@@ -22,18 +22,34 @@
             </section>
             <div class="middle">
                 <section class="panel activity">
-                    <header><h2>Работа по дням</h2>
-                        <div class="btn-group btn-group-sm" aria-label="Показатель графика">
-                            <button v-for="item in modes" :key="item.key" :aria-pressed="mode===item.key" :class="['btn',mode===item.key?'btn-primary':'btn-light']" @click="mode=item.key">{{ item.label }}</button>
-                        </div>
+                    <header>
+                        <h2>Зарплата за месяц</h2>
+                        <strong v-if="data.ForecastDaily" class="text-primary">{{ money(data.ForecastDaily * data.Days.length) }} за месяц</strong>
                     </header>
-                    <div class="plot" role="group" aria-label="Дни выбранного месяца">
-                        <button v-for="(d,i) in data.Days" :key="d.Date" :class="{selected:day===i}" :title="dayText(d)" :aria-label="dayText(d)" @mouseenter="day=i" @focus="day=i" @click="day=i">
-                            <span class="track"><span :class="{marked:d.Marks}" :style="{height: d[mode] ? Math.max(3,100*d[mode]/peak)+'%' : '2px'}"></span></span>
-                            <small>{{ i===0 || (i+1)%5===0 ? i+1 : '' }}</small>
-                        </button>
-                    </div>
-                    <div class="day-info">{{ dayText(data.Days[day]) }}</div>
+                    <template v-if="chart.length">
+                        <small class="d-flex flex-wrap gap-3">
+                            <span v-if="data.ForecastDaily" class="text-primary">━ Прогноз · {{ money(data.ForecastDaily) }} в день</span>
+                            <span v-if="chart.actual.length" class="actual-label">━ Факт · «Итого» в начислениях</span>
+                        </small>
+                        <div class="plot mt-2" role="group" aria-label="Расходы на зарплату с начала месяца">
+                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                                <polyline v-if="data.ForecastDaily" :points="chart.forecastPoints" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                                <polyline :points="chart.actualPoints" fill="none" stroke="var(--bs-orange)" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                                <circle v-if="chart.actual.length===1" :cx="chart.x(0)" :cy="chart.y(chart.actual[0])" r="0.1" stroke="var(--bs-orange)" vector-effect="non-scaling-stroke" stroke-width="4" />
+                            </svg>
+                            <div class="track" aria-hidden="true">
+                                <span v-if="data.ForecastDaily" class="point" :style="chart.marker(day,chart.forecast)"></span>
+                                <span v-if="day<chart.actual.length" class="point actual-point" :style="chart.marker(day,chart.actual)"></span>
+                            </div>
+                            <button v-for="(d,i) in data.Days" :key="d.Date" :aria-pressed="day===i" :title="dayText(i)" :aria-label="dayText(i)" @mouseenter="day=i" @focus="day=i" @click="day=i">
+                                <small>{{ i===0 || (i+1)%5===0 ? i+1 : '' }}</small>
+                            </button>
+                        </div>
+                        <div class="day-info">{{ dayText(day) }}</div>
+                        <small v-if="chart.actual.length" class="d-block mt-1">Итог каждого сотрудника распределён по дням пропорционально отработанным часам.</small>
+                    </template>
+                    <p v-else class="text-secondary small">Нет данных для прогноза за выбранный месяц.</p>
+                    <small v-if="data.ForecastMissing" class="d-block mt-1">Не учтены сотрудники без ставки — {{ data.ForecastMissing }}</small>
                 </section>
                 <section class="panel attention">
                     <header><h2>Требует внимания</h2></header>
@@ -73,8 +89,7 @@ import { rememberSalaryMonth } from '../../../utils/salaryMonthStorage';
 const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date());
 const month=ref(today.slice(0,7)), agreement=ref(0), agreements=ref([]);
 const data=ref(null), loading=ref(false), error=ref(''), retry=ref(0);
-const mode=ref('People'), day=ref(0);
-const modes=[{key:'People',label:'Люди'},{key:'Hours',label:'Часы'}];
+const day=ref(0);
 const refresh=()=>retry.value++;
 watch([month,agreement,retry],async ([period,id],previous,onCleanup)=>{
     const controller=new AbortController();
@@ -88,7 +103,7 @@ watch([month,agreement,retry],async ([period,id],previous,onCleanup)=>{
         agreements.value=response.data.Agreements || [];
         const days=response.data.Days;
         const active=days.findIndex(d=>d.Date===today);
-        day.value=active>=0 ? active : Math.max(0,days.findIndex(d=>d.Marks>0));
+        day.value=active>=0 ? active : days.length-1;
     } catch {
         if (!controller.signal.aborted) error.value='Не удалось загрузить данные главной страницы.';
     } finally { if (!controller.signal.aborted) loading.value=false; }
@@ -108,9 +123,26 @@ const metrics=computed(()=>[
     {label:'Итого к выплате',value:money(sum('Payable')),note:'Согласованные выплаты: '+money(sum('ApprovedAmount')),icon:'bi-wallet2'},
     {label:'Расходы за месяц',value:money(sum('Expense')),note:'К возмещению: '+money(sum('Refund')),icon:'bi-receipt'}
 ]);
-const peak=computed(()=>Math.max(1,...data.value.Days.map(d=>d[mode.value])));
 const dateText=s=>s.split('-').reverse().join('.');
-const dayText=d=>dateText(d.Date)+' · '+(d.Marks ? 'Работали: '+d.People+' · '+number(d.Hours)+' ч · Прогулы: '+d.Absent+' · Больничные: '+d.Sick : 'Нет отметок');
+const chart=computed(()=>{
+    const {Days,ForecastDaily}=data.value;
+    const forecast=Days.map((_,i)=>ForecastDaily*(i+1));
+    const actual=Days.filter(d=>d.Date<=today).map(d=>d.ActualKopecks);
+    const low=Math.min(0,...actual);
+    const high=Math.max(0,...forecast,...actual);
+    const x=i=>100*(i+0.5)/Days.length;
+    const y=value=>96-92*(value-low)/(high-low || 1);
+    const points=values=>values.map((value,i)=>x(i)+','+y(value)).join(' ');
+    const marker=(i,values)=>({left:x(i)+'%',bottom:(100-y(values[i]))+'%'});
+    return {length:high>low,forecast,actual,x,y,marker,forecastPoints:points(forecast),actualPoints:points(actual)};
+});
+const dayText=i=>{
+    const {forecast,actual}=chart.value;
+    const labels=['С начала месяца по '+dateText(data.value.Days[i].Date)];
+    if (data.value.ForecastDaily) labels.push('Прогноз '+money(forecast[i]));
+    if (i<actual.length) labels.push('Факт '+money(actual[i]));
+    return labels.join(' · ');
+};
 const path=(row,tab)=>'/agreements/'+row.ID+'/'+tab;
 const remember=(row,tab)=>rememberSalaryMonth(row.ID,tab,row.MonthID);
 </script>
@@ -126,9 +158,17 @@ h1,h2 {margin:0;font-weight:650} h1 {font-size:26px} h2 {font-size:17px}
 .metric-head {font-weight:600}.metric-head i {color:#2969ad;background:#eef5ff;border-radius:8px;padding:4px 8px}
 .metric strong {display:block;margin:10px 0 4px;font-variant-numeric:tabular-nums;font-size:clamp(20px,1.7vw,29px);line-height:1.2}
 small,.day-info {color:#566779}.middle {grid-template-columns:minmax(0,1.6fr) minmax(290px,1fr)}
-.panel header {margin-bottom:12px;flex-wrap:wrap}.plot {display:flex;height:145px;gap:2px;background:repeating-linear-gradient(to top,transparent 0 31px,#edf1f6 31px 32px)}
-.plot button {flex:1;min-width:0;background:transparent;border:0;padding:0;display:flex;flex-direction:column}.plot small {height:18px;width:100%;font-size:10px;background:white}.track {flex:1;width:100%;display:flex;align-items:end}
-.track span {width:100%;background:#d8e1eb;border-radius:3px 3px 0 0}.track .marked {background:#79a9da}.selected .track .marked {background:#196abe}
+.panel header {margin-bottom:12px;flex-wrap:wrap}
+.plot {position:relative;display:flex;height:145px;background:repeating-linear-gradient(to top,transparent 0 31px,#edf1f6 31px 32px)}
+.plot svg {position:absolute;width:100%;height:calc(100% - 18px);overflow:visible;color:var(--bs-primary);pointer-events:none}
+.plot button {position:relative;flex:1;min-width:0;background:transparent;border:0;padding:0;display:flex;flex-direction:column}
+.plot small {height:18px;width:100%;font-size:10px;background:white}
+.plot small {margin-top:auto}
+.track {position:absolute;inset:0 0 18px;pointer-events:none}
+.point {position:absolute;transform:translate(-50%,50%);width:10px;height:10px;border:2px solid white;border-radius:50%;background:var(--bs-primary);box-shadow:0 0 0 3px rgba(13,110,253,.15);transition:left 180ms ease-out,bottom 180ms ease-out}
+.actual-label {color:#b34e00}
+.point.actual-point {background:var(--bs-orange);box-shadow:0 0 0 3px rgba(253,126,20,.15)}
+@media (prefers-reduced-motion:reduce) {.point {transition:none}}
 .day-info {margin-top:8px;font-size:12px}.attention>div,.attention>a {display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #edf0f4;padding:9px 0;font-size:13px}.attention b {white-space:nowrap}
 .contracts th,.contracts td {text-align:right;font-size:13px;white-space:nowrap;padding:10px}.contracts th:first-child {text-align:left;white-space:normal}.contracts thead th {background:#f5f7fa;color:#4c6074}.contracts a {text-decoration:none}.contracts a:hover {text-decoration:underline}
 .attention-check {font-size:13px;padding:9px 0;border-top:1px solid #edf0f4}.attention-check summary b {float:right}.attention-check a,.attention-check small {display:block;margin:6px 0 0 12px}

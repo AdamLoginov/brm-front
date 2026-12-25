@@ -20,6 +20,7 @@ const tabs = [
     {label:'Инструменты', global:'mtr', agreement:'agreement-tools'},
     {label:'СИЗ', global:'mtr-ppe', agreement:'agreement-ppe'},
     {label:'Расходники', global:'mtr-consumables', agreement:'agreement-consumables'},
+    {label:'Спецтехника', global:'mtr-machinery', agreement:'agreement-machinery'},
 ];
 // --------- конец нового кода chat
 </script>

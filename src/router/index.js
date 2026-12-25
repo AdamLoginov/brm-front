@@ -43,6 +43,7 @@ import EmailsPage from '../components/pages/EmailsPage.vue'
 import ToolsAgreementpage from '../components/pages/ToolsAgreementpage.vue'
 import MtrPage from '../components/pages/MTR/MtrPage.vue' // новый код chat
 import PpePage from '../components/pages/MTR/PpePage.vue' // новый код chat: учёт СИЗ вместо заглушки
+import MachineryPage from '../components/pages/MTR/MachineryPage.vue'
 import ConsumablesPage from '../components/pages/MTR/ConsumablesPage.vue' // новый код chat: учёт расходников
 // EmployeeCards
 import EmployeeCardsPage from '../components/pages/Employee/EmployeeCardsPage.vue'
@@ -197,11 +198,13 @@ const routes = [
     {path:'', name:'agreement-tools', component:ToolsAgreementpage},
     {path:'ppe', name:'agreement-ppe', component:PpePage}, // новый код chat
     {path:'consumables', name:'agreement-consumables', component:ConsumablesPage}, // новый код chat
+    {path:'machinery', name:'agreement-machinery', component:MachineryPage},
   ] },
   { path: '/mtr', component: MtrPage, meta:{requiresAuth:true, mtrGlobal:true}, children:[
     {path:'', name:'mtr', component:ToolsAgreementpage},
     {path:'ppe', name:'mtr-ppe', component:PpePage}, // новый код chat
     {path:'consumables', name:'mtr-consumables', component:ConsumablesPage}, // новый код chat
+    {path:'machinery', name:'mtr-machinery', component:MachineryPage},
   ] },
   // --------- конец нового кода chat
   
