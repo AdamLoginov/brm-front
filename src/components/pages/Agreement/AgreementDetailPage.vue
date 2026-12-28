@@ -52,9 +52,9 @@
                         <div v-if="agreement.orders.length" class="table-responsive">
                             <table class="table detail-table mb-0">
                                 <thead><tr><th>№</th><th>Статус</th><th>Дата</th><th>Поставщик</th><th>Email</th></tr></thead>
-                                <tbody><tr v-for="order in recent(agreement.orders)" :key="order.ID">
+                                <tbody><tr v-for="order in recentOrders" :key="order.ID">
                                     <td class="text-secondary">{{ order.ID }}</td>
-                                    <td><span class="record-status" :class="order.is_paid ? 'text-success border-success' : order.status ? 'text-danger border-danger' : 'text-warning-emphasis border-warning'">{{ order.is_paid ? 'Оплачено' : order.status ? 'Счёт отсутствует' : 'Ожидание' }}</span></td>
+                                    <td><span class="record-status" :style="{color:order.state.color,borderColor:order.state.color,background:order.state.bg}">{{ order.state.label }}</span></td>
                                     <td class="text-nowrap">{{ getOnlyDate(order.CreatedAt) }}</td>
                                     <td>{{ order.manager_card?.suppliers?.Name || '—' }}</td>
                                     <td>{{ order.manager_card?.email || '—' }}</td>
@@ -97,6 +97,12 @@
     const availableGroups = computed(()=>visibleGroups(navigationGroups, route.params.id)); // новый код chat
     const router = useRouter();
     const agreement = ref(null);
+    import {statusOf} from '../orderSummary';
+    import {useOrderDate} from '../useOrderDate';
+    const today = useOrderDate();
+    const recentOrders = computed(() => recent(agreement.value?.orders || []).map(order => ({
+        ...order, state: statusOf(order, order.materials, today.value)
+    })));
 
     // --------- новый код chat: состояния страницы и разделы договора
     const loading = ref(false);

@@ -2,6 +2,7 @@
     <WorkOrderDialog wide :title="'Заказ № '+order.ID" icon="bi-cart3"
         :subtitle="'Создан '+dateText(row.created)+' · '+(order.manual?'Вручную':'Из сметы')" @close="emit('close')">
         <div class="detail">
+            <div v-if="readonly" class="mb-2"><span class="text-secondary">Договор </span>{{ order.agreementTitle }}</div>
             <div class="summary rounded-3 mb-3">
                 <div><small>Поставщик</small>
                     <RouterLink v-if="row.supplierRoute" :to="row.supplierRoute" class="fw-semibold">{{ row.supplier }}</RouterLink>
@@ -11,7 +12,8 @@
                 <div><small>Получатель</small><strong>{{ order.recipient || '—' }}</strong></div>
                 <div><small>Доставка</small><strong>{{ row.delivery }}</strong></div>
                 <div><small>Статус</small>
-                  <button type="button" class="badge status-button border-0" :style="{background:row.status.bg,color:row.status.color}"
+                  <span v-if="readonly" class="badge" :style="{background:row.status.bg,color:row.status.color}"><i class="bi me-1" :class="'bi-'+row.status.icon"></i>{{ row.status.label }}</span>
+                  <button v-else type="button" class="badge status-button border-0" :style="{background:row.status.bg,color:row.status.color}"
                       aria-haspopup="dialog" :aria-label="'Изменить статус заказа. Сейчас — '+row.status.label"
                       title="Изменить статус" @click="emit('status')">
                     <i class="bi me-1" :class="'bi-'+row.status.icon"></i>{{ row.status.label }}
@@ -57,8 +59,8 @@
                 <small v-if="row.partial" class="d-block text-secondary">{{ partialHint }}</small>
                 <small v-else-if="!priced && row.items.length" class="ms-1 text-secondary">Цены не указаны</small>
             </div>
-            <button class="btn btn-sm btn-outline-secondary" @click="emit('edit')"><i class="bi bi-pencil me-1"></i>Редактировать</button>
-            <button class="btn btn-sm btn-outline-primary" @click="emit('invoice')"><i class="bi bi-receipt me-1"></i>{{ order.status?'Добавить':'Изменить' }} счёт</button>
+            <button v-if="!readonly" class="btn btn-sm btn-outline-secondary" @click="emit('edit')"><i class="bi bi-pencil me-1"></i>Редактировать</button>
+            <button v-if="!readonly" class="btn btn-sm btn-outline-primary" @click="emit('invoice')"><i class="bi bi-receipt me-1"></i>{{ order.status?'Добавить':'Изменить' }} счёт</button>
             <button class="btn btn-sm btn-primary" @click="emit('close')">Закрыть</button>
         </template>
     </WorkOrderDialog>
@@ -69,7 +71,7 @@ import {computed,ref,watch} from 'vue'
 import {money,dateText,partialHint} from './orderSummary'
 import {downloadAttachment} from '../../utils/downloadAttachment'
 import api from '../../api'
-const props=defineProps({row:Object})
+const props=defineProps({row:Object,readonly:Boolean})
 const emit=defineEmits(['edit','invoice','status','close'])
 const order=computed(()=>props.row.order)
 const has=key=>props.row.items.some(m=>m[key]!=null && m[key]!=='')

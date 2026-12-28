@@ -2,23 +2,29 @@
   <div class="orders pb-3">
     <section class="bg-white border rounded-3 p-3">
       <header class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
-        <div>
+        <div v-if="!history">
           <h1 class="mb-1">{{ products ? 'Товары' : 'Заказы' }} <span class="text-secondary">{{ entries.length }}</span></h1>
           <div class="text-secondary" v-if="agreement">Договор № {{ agreement.number || '—' }} · {{ agreement.short_name || agreement.name }}</div>
         </div>
-        <button class="btn btn-primary btn-sm" @click="creating=true"><i class="bi bi-plus-lg me-1"></i>Создать заказ</button>
+        <template v-if="history">
+          <h2 class="h6 mb-0 fw-semibold"><i class="bi bi-clock-history text-primary me-2"></i>История заказов <span class="badge rounded-pill bg-primary-subtle text-primary">{{ orders.length }}</span></h2>
+          <div class="btn-group btn-group-sm" aria-label="Вид истории">
+            <button v-for="mode in ['Заказы','Товары']" :key="mode" class="btn btn-outline-primary" :class="{active:mode===view}" :aria-pressed="mode===view" @click="view=mode">{{ mode }}</button>
+          </div>
+        </template>
+        <button v-else class="btn btn-primary btn-sm" @click="creating=true"><i class="bi bi-plus-lg me-1"></i>Создать заказ</button>
       </header>
       <div v-if="loading" role="status" class="text-center text-secondary py-4"><span class="spinner-border spinner-border-sm"></span> Загружаем заказы…</div>
       <div v-else-if="error" role="alert" class="alert alert-danger mb-0">{{ error }} <button class="btn btn-sm btn-outline-danger" @click="load">Повторить</button></div>
       <div v-else-if="!orders.length" class="text-center py-4">
         <i class="bi bi-cart3 fs-4 text-secondary"></i><p class="my-2">Заказов пока нет</p>
-        <button class="btn btn-outline-primary btn-sm" @click="creating=true">Создать первый заказ</button>
+        <button v-if="!history" class="btn btn-outline-primary btn-sm" @click="creating=true">Создать первый заказ</button>
       </div>
       <template v-else>
         <div class="stats rounded-3 mb-3">
           <button v-for="s in stats" :key="s.key" :style="{'--accent':s.color}" :aria-pressed="status===s.key" @click="status=s.key">
             <span class="d-block text-secondary"><i class="dot"></i>{{ products && !s.key ? 'Всего товаров' : s.key==='waiting'?'Ожидают оплаты':s.label }}</span>
-            <strong>{{ s.count }}</strong> <span class="ms-2 text-nowrap">{{ money(s.cents) }}
+            <strong>{{ s.count }}</strong> <span class="ms-2 d-inline-block">{{ money(s.cents) }}
               <i v-if="s.partial" class="bi bi-info-circle text-secondary" :title="partialHint" :aria-label="partialHint"></i>
             </span>
           </button>
@@ -26,9 +32,11 @@
         <div class="filters mb-2">
           <div class="position-relative">
             <i class="bi bi-search position-absolute top-50 translate-middle-y ms-2 text-secondary"></i>
-            <input v-model="search" type="search" class="form-control form-control-sm ps-4" aria-label="Поиск заказов" placeholder="Поиск по заказам, товарам и поставщикам">
+            <input v-model="search" type="search" class="form-control form-control-sm ps-4" aria-label="Поиск заказов" :placeholder="history ? 'Поиск по товару, заказу или договору' : 'Поиск по заказам, товарам и поставщикам'">
           </div>
-          <MultiSelect v-model="supplier" :options="suppliers" :multiple="false" searchable plain-selection portal
+          <MultiSelect v-if="history" v-model="recipient" :options="recipients" :multiple="false" searchable plain-selection portal
+              label-key="name" search-key="name" placeholder="Все получатели" search-placeholder="Поиск получателя" aria-label="Получатель"/>
+          <MultiSelect v-else v-model="supplier" :options="suppliers" :multiple="false" searchable plain-selection portal
               label-key="name" search-key="name" placeholder="Все поставщики" search-placeholder="Поиск поставщика" aria-label="Поставщик"/>
           <select class="form-select form-select-sm" v-model="status" aria-label="Статус">
             <option v-for="s in statuses" :key="s.key" :value="s.key">{{ s.key?s.label:'Все статусы' }}</option>
@@ -47,17 +55,17 @@
         <div v-else class="table-responsive">
           <table class="table register table-sm align-middle mb-0" :class="{'product-list':products}">
             <thead class="table-light"><tr>
-              <th class="text-center">№</th><th>{{ products ? 'Товар' : 'Заказ' }}</th><th>Поставщик</th>
-              <th :aria-sort="ascending?'ascending':'descending'"><button class="btn btn-link p-0 text-body text-decoration-none" @click="ascending=!ascending">Создан <i :class="ascending?'bi bi-arrow-up':'bi bi-arrow-down'"></i></button></th>
+              <th class="text-center">№</th><th>{{ products ? 'Товар' : 'Заказ' }}</th><th v-if="history" :aria-sort="sortAria('recipient')"><button class="btn btn-link p-0 text-body text-decoration-none" @click="sortBy('recipient')">Получатель <i :class="sortIcon('recipient')"></i></button></th><th v-else>Поставщик</th>
+              <th :aria-sort="sortAria('created')"><button class="btn btn-link p-0 text-body text-decoration-none" @click="sortBy('created')">Создан <i :class="sortIcon('created')"></i></button></th>
               <th>Доставка</th>
               <template v-if="products">
                 <th class="text-end">Кол-во</th>
                 <th class="text-end">Цена за ед.</th>
               </template>
-              <th class="text-end">Сумма</th><th>Статус</th><th aria-label="Действия"></th>
+              <th class="text-end">Сумма</th><th v-if="history" :aria-sort="sortAria('status')"><button class="btn btn-link p-0 text-body text-decoration-none" @click="sortBy('status')">Статус <i :class="sortIcon('status')"></i></button></th><th v-else>Статус</th><th aria-label="Действия"></th>
             </tr></thead>
             <tbody v-for="(row,i) in pageRows" :key="row.key ?? row.order.ID">
-              <tr class="line">
+              <tr class="line" :class="{clickable:history}" @click="history && (preview=row.parent || row)">
                 <td class="text-center">{{ (page-1)*size+i+1 }}</td>
                 <td>
                   <template v-if="row.product">
@@ -71,7 +79,10 @@
                     <small class="text-nowrap text-secondary">{{ row.items.length }} поз.</small>
                   </div>
                 </td>
-                <td><RouterLink v-if="row.supplierRoute" :to="row.supplierRoute" class="clamp" :title="row.supplier">{{ row.supplier }}</RouterLink>
+                <td v-if="history"><span class="clamp" :title="row.order.recipient">{{ row.order.recipient || '—' }}</span>
+                  <small class="clamp text-secondary" :title="row.order.agreementTitle">{{ row.order.agreementTitle }}</small>
+                </td>
+                <td v-else><RouterLink v-if="row.supplierRoute" :to="row.supplierRoute" class="clamp" :title="row.supplier">{{ row.supplier }}</RouterLink>
                   <span v-else class="clamp" :title="row.supplier">{{ row.supplier || '—' }}</span>
                   <a v-if="row.order.manager_card?.email" class="d-block text-secondary text-truncate small" :href="'mailto:'+row.order.manager_card.email">{{ row.order.manager_card.email }}</a>
                 </td>
@@ -85,7 +96,8 @@
                   <small v-if="!products && row.receivedCount && row.receivedCount<row.items.length" class="d-block text-success mt-1">Получено {{ row.receivedCount }} из {{ row.items.length }}</small>
                   <small v-if="row.status.key==='received'" class="d-block mt-1" :style="{color:paymentStatus(row.order).color}">{{ paymentStatus(row.order).label }}</small>
                 </td>
-                <td><button class="btn btn-sm border-0 more" :aria-label="'Действия с заказом № '+row.order.ID" :aria-expanded="menuRow===row" @click="showMenu(row,$event)"><i class="bi bi-three-dots-vertical"></i></button></td>
+                <td v-if="history"><RouterLink :to="{name:'orders',params:{id:row.order.agreement_id},query:{order:row.order.ID}}" @click.stop title="Открыть в договоре" aria-label="Открыть заказ в договоре"><i class="bi bi-box-arrow-up-right"></i></RouterLink></td>
+                <td v-else><button class="btn btn-sm border-0 more" :aria-label="'Действия с заказом № '+row.order.ID" :aria-expanded="menuRow===row" @click="showMenu(row,$event)"><i class="bi bi-three-dots-vertical"></i></button></td>
               </tr>
             </tbody>
           </table>
@@ -102,6 +114,7 @@
         <button class="dropdown-item" @click="action('invoice')"><i class="bi bi-receipt"></i>{{ menuRow.order.status?'Добавить':'Изменить' }} счёт</button>
         <button v-if="!menuRow.order.is_paid" class="dropdown-item" @click="action('pay')"><i class="bi bi-check-circle"></i>Отметить оплаченным</button>
         <button class="dropdown-item" @click="action('status')"><i class="bi bi-arrow-repeat"></i>Изменить статус</button>
+        <button v-if="!menuRow.order.cancelled" class="dropdown-item text-danger" @click="action('cancel')"><i class="bi bi-x-circle"></i>Отменить заказ</button>
         <button class="dropdown-item" @click="action('edit')"><i class="bi bi-pencil"></i>Редактировать</button>
       </template>
         <button class="dropdown-item text-danger border-top" @click="action('delete')"><i class="bi bi-trash"></i>Удалить заказ</button>
@@ -110,13 +123,13 @@
       <div class="mb-3">{{ pay.supplier || 'Поставщик не указан' }} · <strong>{{ money(pay.cents) }}</strong></div>
       <fieldset v-if="!deleting" class="list-group mb-2 rounded-3" :disabled="paying">
         <legend class="visually-hidden">Статус заказа</legend>
-        <label v-for="s in statuses.slice(1)" :key="s.key"
+        <label v-for="s in statusChoices" :key="s.key"
             class="status-choice list-group-item list-group-item-action d-flex align-items-center gap-2"
             :style="{backgroundColor:target===s.key?s.bg:undefined}">
           <i class="bi" :class="'bi-'+s.icon" :style="{color:s.color}" aria-hidden="true"></i>
-          <span :class="{'fw-semibold':target===s.key}">{{ s.label }}</span>
+          <span :class="{'fw-semibold':target===s.key}">{{ s.label }}<small v-if="s.automatic" class="ms-2 text-secondary">Автоматически</small></span>
           <span class="form-switch ms-auto p-0 d-flex">
-            <input v-model="target" type="radio" name="order-status" :value="s.key" class="form-check-input m-0" @change="selectStatus(s.key)">
+            <input v-model="target" type="radio" :disabled="s.automatic" name="order-status" :value="s.key" class="form-check-input m-0" @change="selectStatus(s.key)">
           </span>
         </label>
       </fieldset>
@@ -135,9 +148,14 @@
             <span class="ms-auto text-nowrap">{{ m.quantity }} {{ m.unit }}</span>
           </label>
         </div>
-        <small class="d-block text-secondary mt-2">Выбранные товары с категорией добавятся в МТР один раз. Снятие отметок сохранит оплату и записи МТР.</small>
+        <small class="d-block text-secondary mt-2">Выбранные товары с категорией добавятся в МТР один раз. При снятии отметок оплата сохранится.</small>
       </fieldset>
-      <p v-else-if="pay.order.is_paid && (deleting || target!=='paid')" class="alert alert-warning p-2 mb-0">Связанный расход будет удалён. <span v-if="pay.receivedCount && !deleting">Отметки получения снимутся, записи МТР сохранятся.</span></p>
+      <p v-else-if="pay.order.is_paid && (deleting || !['paid','due'].includes(target))" class="alert alert-warning p-2 mb-0">Связанный расход будет удалён.</p>
+      <p v-if="!deleting && target==='cancelled' && !pay.order.cancelled" class="small mt-2 mb-0">Заказ останется в истории со статусом «Отменён». Вернуть его можно через «Изменить статус».</p>
+      <div v-if="resetReceipt" class="alert alert-info p-2 mb-0">
+        Отметки получения снимутся со всех товаров. Оплата и расход сохранятся.
+        <span v-if="statusOf(pay.order,pay.items.map(item=>({...item,received:false})),today).key==='due'">Срок доставки наступил, поэтому заказ перейдёт в «Ожидает получения».</span>
+      </div>
       <template v-if="needsPayment">
         <p v-if="target==='received'" class="small mt-2 mb-1 fw-semibold">Вы подтверждаете получение счёта и оплату всего заказа, даже если получена только часть товаров.</p>
         <label v-if="requiresAmount" class="w-100 mb-2">Не все цены указаны. Введите полную сумму оплаты, ₽
@@ -145,13 +163,24 @@
         </label>
         <div class="small text-secondary">В расходы компании от вашего имени будет добавлена запись «Заказ» на {{ money(paymentCents || null) }}.</div>
       </template>
+      <div v-if="removedItems.length" class="alert alert-warning mt-2 mb-0 p-2" role="alert">
+        <strong>Получение будет отменено</strong>
+        <div v-if="stockRemovals.length">Из МТР будут удалены записи по следующим товарам</div>
+        <ul class="small overflow-auto mb-2" style="max-height:18vh">
+          <li v-for="m in stockRemovals" :key="m.ID">{{ m.name }} · {{ m.quantity }} {{ m.unit }}</li>
+        </ul>
+        <label class="d-flex gap-2">
+          <input type="checkbox" class="form-check-input flex-shrink-0" v-model="confirmed" :disabled="paying">
+          {{ stockRemovals.length ? 'Подтверждаю удаление записей из МТР' : 'Подтверждаю отмену получения' }}
+        </label>
+      </div>
       <div v-if="payError" role="alert" class="text-danger">{{ payError }}</div>
       <template #footer>
         <button class="btn btn-sm btn-outline-secondary" :disabled="paying" @click="pay=null">Отмена</button>
-        <button class="btn btn-sm" :class="deleting?'btn-danger':'btn-primary'" :disabled="paying || !canApply" @click="applyChange">{{ deleting?'Удалить':target==='paid'?'Подтвердить оплату':'Сохранить' }}</button>
+        <button class="btn btn-sm" :class="deleting || target==='cancelled'?'btn-danger':'btn-primary'" :disabled="paying || !canApply" @click="applyChange">{{ deleting?'Удалить':target==='cancelled'?'Отменить заказ':target==='paid' && needsPayment?'Подтвердить оплату':'Сохранить' }}</button>
       </template>
     </WorkOrderDialog>
-    <OrderDetails v-if="preview && !pay" :row="preview" @close="preview=null" @status="action('status',preview)" @edit="actionFromPreview('edit')" @invoice="actionFromPreview('invoice')"/>
+    <OrderDetails :readonly="!!history" v-if="preview && !pay" :row="preview" @close="preview=null" @status="action('status',preview)" @edit="actionFromPreview('edit')" @invoice="actionFromPreview('invoice')"/>
     <OrderCreateModal v-if="creating || editing" :key="editing?.ID || 'new'" :order="editing" :agreement-id="Number(route.params.id)" @close="closeDialogs" @saved="created"/>
     <OrderInvoiceModal v-if="invoice" :order="invoice" @close="closeDialogs" @saved="created"/>
   </div>
@@ -165,20 +194,46 @@ import OrderCreateModal from './OrderCreateModal.vue'
 import OrderInvoiceModal from './OrderInvoiceModal.vue'
 import OrderDetails from './OrderDetails.vue'
 import WorkOrderDialog from './Agreement/WorkOrderDialog.vue'
+import {useOrderDate} from './useOrderDate'
 import {summarize,statuses,statusOf,paymentStatus,dateKey,dateText,money,partialHint} from './orderSummary'
 
+const props=defineProps({history:Object})
+const view=ref('Заказы'),recipient=ref([]),sortKey=ref('created')
 const route=useRoute(),router=useRouter()
 const orders=ref([]),agreement=ref(null),loading=ref(true),error=ref('')
 const creating=ref(false),editing=ref(null),invoice=ref(null),preview=ref(null)
 const menu=ref(null),menuRow=ref(null),pay=ref(null),paying=ref(false),payError=ref('')
 const search=ref(''),supplier=ref([]),status=ref(''),period=ref(''),start=ref(''),end=ref('')
 const ascending=ref(false),page=ref(1),size=50
-const rows=computed(()=>orders.value.map(summarize))
-const products=computed(()=>route.name==='order-products')
+const today=useOrderDate()
+const rows=computed(()=>orders.value.map(order=>summarize(order,today.value)))
+const statusChoices=computed(()=>statuses
+    .filter(s=>s.key && (!s.automatic || pay.value?.status.key===s.key))
+    .sort((a,b)=>Number(b.key==='cancelled')-Number(a.key==='cancelled')))
+watch(today,()=>{
+    if(preview.value)preview.value=rows.value.find(row=>row.order.ID===preview.value.order.ID) || null
+})
+const products=computed(()=>props.history ? view.value==='Товары' : route.name==='order-products')
+const recipients=computed(()=>[{ID:'',name:'Все получатели'},...Array.from(new Set(orders.value.map(o=>o.recipient || '—')))
+    .sort((a,b)=>a.localeCompare(b,'ru')).map(name=>({ID:name,name:name==='—'?'Не указан':name}))])
+function sortBy(key){
+    ascending.value=sortKey.value===key ? !ascending.value : key!=='created'
+    sortKey.value=key
+}
+const sortAria=key=>sortKey.value!==key?'none':ascending.value?'ascending':'descending'
+const sortIcon=key=>sortKey.value!==key?'bi bi-arrow-down-up text-secondary small':ascending.value?'bi bi-arrow-up':'bi bi-arrow-down'
+function compareRows(a,b){
+    const date=Date.parse(a.order.CreatedAt)-Date.parse(b.order.CreatedAt) || a.order.ID-b.order.ID
+    const direction=ascending.value?1:-1
+    if(sortKey.value==='created')return direction*date
+    const diff=sortKey.value==='recipient' ? (a.order.recipient || '').localeCompare(b.order.recipient || '','ru')
+        : statuses.indexOf(a.status)-statuses.indexOf(b.status)
+    return direction*diff || -date
+}
 const entries=computed(()=>products.value ? rows.value.flatMap(parent=>
     parent.items.map((product,index)=>({
         ...parent,parent,product,key:parent.order.ID+'-'+index,
-        cents:product.cents,partial:false,status:statusOf(parent.order,[product]),
+        cents:product.cents,partial:false,status:statusOf(parent.order,[product],today.value),
         delivery:dateText(product.delivery_date || parent.order.delivery_date),
         search:[parent.title,parent.supplier,parent.order.recipient,parent.order.comment,product.name,product.category,product.comment].join(' ').toLowerCase()
     }))
@@ -192,7 +247,8 @@ const matched=computed(()=>{
     const text=search.value.trim().toLowerCase(),now=new Date()
     const month=dateKey(new Date(now.getFullYear(),now.getMonth()-(period.value==='prev'?1:0),1)).slice(0,7)
     return entries.value.filter(r=>{
-        if(!r.search.includes(text) || (supplier.value[0] && (r.supplier || '—')!==supplier.value[0]))return false
+        if(recipient.value[0] && (r.order.recipient || '—')!==recipient.value[0])return false
+        if(!r.search.includes(text) && !(r.order.agreementTitle || '').toLowerCase().includes(text) || (supplier.value[0] && (r.supplier || '—')!==supplier.value[0]))return false
         if(period.value==='custom')return (!start.value || r.created>=start.value) && (!end.value || r.created<=end.value)
         return !period.value || r.created.startsWith(month)
     })
@@ -204,13 +260,14 @@ const stats=computed(()=>statuses.map(s=>{
         partial:known.length>0 && group.some(r=>r.partial || r.cents==null)}
 }))
 const filtered=computed(()=>matched.value.filter(r=>!status.value || status.value===r.status.key)
-    .sort((a,b)=>(ascending.value?1:-1)*(Date.parse(a.order.CreatedAt)-Date.parse(b.order.CreatedAt) || a.order.ID-b.order.ID)))
+    .sort(compareRows))
 const pages=computed(()=>Math.max(1,Math.ceil(filtered.value.length/size)))
 const pageRows=computed(()=>filtered.value.slice((page.value-1)*size,page.value*size))
-watch([products,search,supplier,status,period,start,end,ascending],()=>{page.value=1})
+watch([products,recipient,sortKey,search,supplier,status,period,start,end,ascending],()=>{page.value=1})
 watch(pages,n=>page.value=Math.min(page.value,n))
 function reset(){
     search.value=status.value=period.value=start.value=end.value=''
+    recipient.value=[]
     supplier.value=[]
 }
 async function actionFromPreview(type){
@@ -243,10 +300,10 @@ function action(type,row=menuRow.value){
     if(type==='preview')preview.value=row
     if(type==='edit')editing.value=row.order
     if(type==='invoice')invoice.value=row.order
-    if(['pay','status','delete'].includes(type)){
+    if(['pay','status','cancel','delete'].includes(type)){
         payError.value=''
         deleting.value=type==='delete'
-        target.value=type==='pay'?'paid':row.status.key
+        target.value=type==='pay'?'paid':type==='cancel'?'cancelled':row.status.key
         received.value=row.items.filter(m=>m.received).map(m=>m.ID)
         paidAmount.value=''
         pay.value=row
@@ -262,8 +319,21 @@ function selectStatus(key){
 }
 const needsPayment=computed(()=>!deleting.value && !pay.value?.order.is_paid &&
     (target.value==='paid' || (target.value==='received' && received.value.length>0)))
+const resetReceipt=computed(()=>!deleting.value && target.value==='paid' && pay.value?.order.is_paid && pay.value.receivedCount>0)
+const confirmed=ref(false)
+watch([pay,target,deleting,received],()=>{confirmed.value=false})
+const removedItems=computed(()=>{
+    if(!pay.value || (!deleting.value && (target.value==='due' || (target.value==='paid' && !resetReceipt.value))))return []
+    return pay.value.items.filter(m=>(m.received || m.mtr_posted) &&
+        (deleting.value || target.value!=='received' || !received.value.includes(m.ID)))
+})
+const stockRemovals=computed(()=>removedItems.value.filter(m=>m.mtr_posted))
 const canApply=computed(()=>{
-    if(deleting.value)return true
+    if(removedItems.value.length && !confirmed.value)return false
+    if(deleting.value || resetReceipt.value)return true
+    if(target.value==='due')return false
+    if(target.value==='cancelled')return !pay.value.order.cancelled
+    if(pay.value.order.cancelled && ['missing','waiting'].includes(target.value))return true
     if(needsPayment.value)return paymentCents.value>0 && paymentCents.value>=(pay.value.cents || 0) &&
         (!requiresAmount.value || paymentCents.value/100===paidAmount.value)
     if(target.value==='received')return pay.value.items.some(m=>!!m.received!==received.value.includes(m.ID))
@@ -273,15 +343,19 @@ async function applyChange(){
     if(paying.value || !canApply.value)return
     const row=pay.value,id=row.order.ID,path='/order/'+id
     const version={updated_at:row.order.UpdatedAt}
+    if(stockRemovals.value.length)version.remove_mtr_ids=stockRemovals.value.map(m=>m.ID)
     paying.value=true
     try{
         if(deleting.value){
             await api.delete(path,{data:version})
             orders.value=orders.value.filter(o=>o.ID!==id)
+        }else if(resetReceipt.value){
+            await api.patch(path+'/status',{...version,status:'received',received_ids:[]})
+            await load()
         }else if(target.value==='paid'){
             const {data}=await api.post(path+'/pay',{...version,cents:paymentCents.value})
             const order=orders.value.find(o=>o.ID===id)
-            if(order)Object.assign(order,{is_paid:true,status:false,UpdatedAt:data.UpdatedAt})
+            if(order)Object.assign(order,{is_paid:true,status:false,cancelled:false,UpdatedAt:data.UpdatedAt})
         }else{
             await api.patch(path+'/status',{...version,status:target.value,received_ids:target.value==='received'?received.value:undefined,
                 cents:needsPayment.value?paymentCents.value:undefined})
@@ -310,7 +384,18 @@ async function load(){
     }catch{if(request===revision)error.value='Не удалось загрузить заказы.'}
     finally{if(request===revision)loading.value=false}
 }
-watch(()=>route.params.id,()=>{
+if(props.history)watch(()=>props.history,company=>{
+    orders.value=(company.orders || []).map(o=>({
+        ID:o.ID,CreatedAt:o.CreatedAt,agreement_id:o.AgreementID,agreementTitle:o.Agreement,
+        supplier_name:company.Name,recipient:o.Recipient,delivery_date:o.DeliveryDate,comment:o.Comment || o.Message,
+        is_paid:o.IsPaid,cancelled:o.Cancelled,status:o.Status,manual:o.Manual,attachment_id:o.AttachmentID,
+        materials:(o.Items || []).map(m=>({ID:m.ID,item_name:m.Name,quantity:m.Quantity,unit:m.Unit,
+            price_order:m.Price,category:m.Category,delivery_date:m.DeliveryDate,received:m.Received,
+            comment:m.Comment,product_url:m.URL}))
+    }))
+    loading.value=false
+},{immediate:true})
+else watch(()=>route.params.id,()=>{
     closeDialogs()
     hideMenu()
     reset()
@@ -319,7 +404,7 @@ watch(()=>route.params.id,()=>{
     load()
 },{immediate:true})
 watch([()=>route.query.order,loading,rows],([id,busy,list])=>{
-    if(!id || busy || error.value)return
+    if(props.history || !id || busy || error.value)return
     preview.value=list.find(r=>String(r.order.ID)===String(id)) || null
     if(!preview.value)window.alert('Заказ не найден в этом договоре.')
     const query={...route.query}
@@ -327,7 +412,7 @@ watch([()=>route.query.order,loading,rows],([id,busy,list])=>{
     router.replace({query})
 },{immediate:true})
 watch(()=>route.query.create,value=>{
-    if(value!=='1')return
+    if(props.history || value!=='1')return
     creating.value=true
     const query={...route.query}
     delete query.create
@@ -338,8 +423,8 @@ watch(()=>route.query.create,value=>{
 .orders{font:13px/1.45 var(--bs-body-font-family);min-width:0}
 h1{font-size:20px;font-weight:600}
 small,.small{font-size:12px}
-.stats{display:grid;grid-template-columns:repeat(5,1fr);background:#f8f9fa;overflow:hidden}
-.stats button{border:0;background:transparent;text-align:left;padding:10px 16px;min-height:68px;transition:background .16s}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));background:#f8f9fa;overflow:hidden}
+.stats button{overflow-wrap:anywhere;border:0;background:transparent;text-align:left;padding:10px 16px;min-height:68px;transition:background .16s}
 .stats button+button{border-left:1px solid #dee2e6}
 .stats button:hover,.stats button[aria-pressed=true]{background:#edf4ff}
 .stats button[aria-pressed=true]{box-shadow:inset 0 -2px var(--accent)}
@@ -358,8 +443,9 @@ small,.small{font-size:12px}
 .product-list th:nth-child(6){width:100px}
 .product-list th:nth-child(7){width:125px}
 .register th:nth-last-child(3){width:151px}
-.register th:nth-last-child(2){width:157px}
+.register th:nth-last-child(2){width:184px}
 .register th:last-child{width:44px}
+.line.clickable{cursor:pointer}
 .line td{transition:background-color .17s}
 .status-choice{cursor:pointer;font-size:14px;padding:9px 12px;transition:background-color .16s}
 .status-choice input{cursor:pointer;font-size:16px}

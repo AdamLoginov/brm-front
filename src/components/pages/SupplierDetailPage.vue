@@ -16,6 +16,24 @@
             <span v-for="category in supplier.category_suppliers" :key="category.ID" class="category">{{ category.name }}</span>
             <span v-if="!supplier.category_suppliers?.length">—</span>
           </dd></div>
+          <template v-if="!supplier.marketplace">
+            <div v-if="supplier.phones?.length"><dt>Общие телефоны</dt>
+              <dd>
+                <div v-for="(phone,i) in supplier.phones" :key="i" class="d-flex align-items-center gap-2">
+                  <span>{{ phone }}</span>
+                  <button type="button" class="btn btn-link p-0" title="Скопировать номер" :aria-label="'Скопировать номер '+phone" @click="copy(phone)"><i class="bi bi-copy" aria-hidden="true"></i></button>
+                </div>
+              </dd>
+            </div>
+            <div v-if="supplier.emails?.length"><dt>Общая почта</dt>
+              <dd>
+                <div v-for="(email,i) in supplier.emails" :key="i" class="d-flex align-items-center gap-2">
+                  <span class="text-break">{{ email }}</span>
+                  <button type="button" class="btn btn-link p-0" title="Скопировать почту" :aria-label="'Скопировать почту '+email" @click="copy(email)"><i class="bi bi-copy" aria-hidden="true"></i></button>
+                </div>
+              </dd>
+            </div>
+          </template>
         </dl>
       </section>
       <section v-if="!supplier.marketplace" class="panel mt-3">
@@ -45,36 +63,7 @@
         </div>
       </section>
       <!-- новый код chat: изменение реквизитов и карточек на странице компании -->
-      <section class="panel mt-3">
-        <h2 class="h6 fw-semibold d-flex gap-2 align-items-center p-3 mb-0">
-          <i class="bi bi-clock-history text-primary"></i>История заказов
-          <span class="badge rounded-pill bg-primary-subtle text-primary">{{ supplier.orders?.length || 0 }}</span>
-        </h2>
-        <div v-if="supplier.orders?.length" class="table-responsive">
-          <table class="table table-sm align-middle mb-0">
-            <thead class="table-light"><tr><th class="ps-3">Заказ</th><th>Договор</th><th>Позиции</th><th>Получатель</th><th>Доставка</th><th>Оплата</th></tr></thead>
-            <tbody><tr v-for="order in supplier.orders" :key="order.ID">
-              <td class="ps-3 text-nowrap">№ {{ order.ID }}<small class="d-block text-secondary">{{ new Date(order.CreatedAt).toLocaleDateString('ru-RU') }}</small></td>
-              <td>{{ order.Agreement }}</td>
-              <td class="text-break">
-                <div v-for="(item,i) in order.Items" :key="i">{{ item.Name }} · {{ item.Quantity }} {{ item.Unit }}
-                  <span v-if="item.Received" class="badge bg-success-subtle text-success">Получено</span>
-                </div>
-                <small class="text-secondary">{{ order.Comment || order.Message }}</small>
-              </td>
-              <td>{{ order.Recipient || '—' }}</td>
-              <td>
-                <template v-if="order.Items?.some(item=>item.DeliveryDate)">
-                  <div v-for="(item,i) in order.Items" :key="i">{{ item.DeliveryDate?.split('-').reverse().join('.') || '—' }}</div>
-                </template>
-                <template v-else>{{ order.DeliveryDate?.split('-').reverse().join('.') || '—' }}</template>
-              </td>
-              <td class="pe-3"><span class="badge" :class="order.IsPaid?'text-bg-primary':'text-bg-light'">{{ order.IsPaid?'Оплачено':'Не оплачен' }}</span></td>
-            </tr></tbody>
-          </table>
-        </div>
-        <p v-else class="px-3 text-secondary">Нет доступных заказов</p>
-      </section>
+      <OrdersPage :key="supplier.ID" :history="supplier" class="mt-3" />
       <ManagerCardCreatePage v-if="!supplier.marketplace && (route.query.manager==='new' || editedManager)" :key="supplier.ID+'-'+route.query.manager" :supplier="supplier" :manager="editedManager" @close="closeManager" @saved="managerCreated"/>
       <SuplerCreatePage v-if="editingSupplier" :supplier="supplier" @close="editingSupplier=false" @saved="supplierSaved" @categories-changed="id=>supplier.category_suppliers=(supplier.category_suppliers || []).filter(c=>c.ID!==id)"/>
     </template>
@@ -82,6 +71,7 @@
   </div>
 </template>
 <script setup>
+import OrdersPage from './OrdersPage.vue'
 import {computed,onBeforeUnmount,ref,watch} from 'vue';
 import {useRoute,useRouter} from 'vue-router';
 import ManagerCardCreatePage from './ManagerCardCreatePage.vue';
