@@ -6,13 +6,15 @@
           <h1 class="mb-1">{{ products ? 'Товары' : 'Заказы' }} <span class="text-secondary">{{ entries.length }}</span></h1>
           <div class="text-secondary" v-if="agreement">Договор № {{ agreement.number || '—' }} · {{ agreement.short_name || agreement.name }}</div>
         </div>
-        <template v-if="history">
-          <h2 class="h6 mb-0 fw-semibold"><i class="bi bi-clock-history text-primary me-2"></i>История заказов <span class="badge rounded-pill bg-primary-subtle text-primary">{{ orders.length }}</span></h2>
-          <div class="btn-group btn-group-sm" aria-label="Вид истории">
-            <button v-for="mode in ['Заказы','Товары']" :key="mode" class="btn btn-outline-primary" :class="{active:mode===view}" :aria-pressed="mode===view" @click="view=mode">{{ mode }}</button>
+        <h2 v-else class="d-flex align-items-center gap-2 mb-0 history-title"><i class="bi bi-clock-history" aria-hidden="true"></i>История заказов</h2>
+        <div class="d-flex ms-auto align-items-center gap-2 flex-wrap justify-content-end">
+          <div class="history-tabs" role="group" aria-label="Вид списка">
+            <button v-for="mode in ['Заказы','Товары']" :key="mode" type="button" :aria-pressed="mode===view" @click="view=mode">
+              {{ mode }} <span v-if="!loading && !error">{{ mode==='Заказы' ? rows.length : productCount }}</span>
+            </button>
           </div>
-        </template>
-        <button v-else class="btn btn-primary btn-sm" @click="creating=true"><i class="bi bi-plus-lg me-1"></i>Создать заказ</button>
+          <button v-if="!history" class="btn btn-primary btn-sm" @click="creating=true"><i class="bi bi-plus-lg me-1"></i>Создать заказ</button>
+        </div>
       </header>
       <div v-if="loading" role="status" class="text-center text-secondary py-4"><span class="spinner-border spinner-border-sm"></span> Загружаем заказы…</div>
       <div v-else-if="error" role="alert" class="alert alert-danger mb-0">{{ error }} <button class="btn btn-sm btn-outline-danger" @click="load">Повторить</button></div>
@@ -198,8 +200,16 @@ import {useOrderDate} from './useOrderDate'
 import {summarize,statuses,statusOf,paymentStatus,dateKey,dateText,money,partialHint} from './orderSummary'
 
 const props=defineProps({history:Object})
-const view=ref('Заказы'),recipient=ref([]),sortKey=ref('created')
+const historyView=ref('Заказы'),recipient=ref([]),sortKey=ref('created')
 const route=useRoute(),router=useRouter()
+const view=computed({
+    get:()=>props.history ? historyView.value : (route.query.view==='products' ? 'Товары' : 'Заказы'),
+    set(mode){
+        if(props.history){historyView.value=mode;return}
+        hideMenu()
+        router.replace({query:{...route.query,view:mode==='Товары'?'products':undefined}})
+    }
+})
 const orders=ref([]),agreement=ref(null),loading=ref(true),error=ref('')
 const creating=ref(false),editing=ref(null),invoice=ref(null),preview=ref(null)
 const menu=ref(null),menuRow=ref(null),pay=ref(null),paying=ref(false),payError=ref('')
@@ -207,13 +217,14 @@ const search=ref(''),supplier=ref([]),status=ref(''),period=ref(''),start=ref(''
 const ascending=ref(false),page=ref(1),size=50
 const today=useOrderDate()
 const rows=computed(()=>orders.value.map(order=>summarize(order,today.value)))
+const productCount=computed(()=>rows.value.reduce((sum,row)=>sum+row.items.length,0))
 const statusChoices=computed(()=>statuses
     .filter(s=>s.key && (!s.automatic || pay.value?.status.key===s.key))
     .sort((a,b)=>Number(b.key==='cancelled')-Number(a.key==='cancelled')))
 watch(today,()=>{
     if(preview.value)preview.value=rows.value.find(row=>row.order.ID===preview.value.order.ID) || null
 })
-const products=computed(()=>props.history ? view.value==='Товары' : route.name==='order-products')
+const products=computed(()=>view.value==='Товары')
 const recipients=computed(()=>[{ID:'',name:'Все получатели'},...Array.from(new Set(orders.value.map(o=>o.recipient || '—')))
     .sort((a,b)=>a.localeCompare(b,'ru')).map(name=>({ID:name,name:name==='—'?'Не указан':name}))])
 function sortBy(key){
@@ -420,6 +431,15 @@ watch(()=>route.query.create,value=>{
 },{immediate:true})
 </script>
 <style scoped>
+.history-title{font-size:18px;font-weight:650}
+.history-title i{display:grid;place-items:center;background:var(--bs-primary-bg-subtle);color:var(--bs-primary);width:36px;height:36px;border-radius:10px;font-size:19px}
+.history-tabs{display:flex;gap:4px;margin-left:auto;padding:3px;min-width:0;overflow-x:auto;white-space:nowrap;background:#f3f5f8;border-radius:8px}
+.history-tabs button{border:1px solid transparent;border-radius:6px;background:transparent;color:#000;font-size:12px;padding:5px 10px}
+.history-tabs span{display:inline-grid;place-items:center;min-width:1.7em;padding:1px 4px;border-radius:1em;background:#e1e6ed;color:#263445;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums}
+.history-tabs button[aria-pressed=true] span{background:var(--bs-primary);color:white}
+.history-tabs button[aria-pressed=true]{background:#fff;border-color:#dfe5ee;box-shadow:0 1px 3px #2634450a}
+.history-tabs button:hover{background:#fff}
+.history-tabs button:focus-visible{outline:2px solid var(--bs-primary);outline-offset:1px}
 .orders{font:13px/1.45 var(--bs-body-font-family);min-width:0}
 h1{font-size:20px;font-weight:600}
 small,.small{font-size:12px}

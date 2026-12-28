@@ -99,7 +99,7 @@ const routes = [
     meta: {requiresAuth: true},
     children: [
       { path: 'orders', name: 'orders', component: OrdersPage },
-      { path: 'orders/products', name: 'order-products', component: OrdersPage },
+      { path: 'orders/products', redirect: to => ({name:'orders', params:to.params, query:{...to.query,view:'products'}}) },
       { path: 'work-plan', name:'agreement-work-plan', component: () => import('../components/pages/Agreement/AgreementWorkPlan.vue') },
       { path: 'work-list', name: 'agreement-work-list', component: () => import('../components/pages/Agreement/AgreementWorkListPage.vue') },
       { path: 'work-orders', name: 'agreement-work-orders', component: () => import('../components/pages/Agreement/AgreementWorkOrderPage.vue') }, // новый код chat

@@ -36,10 +36,9 @@ export const navigationGroups = [
         ],
     },
     {
-        title: 'Заказы и товары',
+        title: 'Заказы',
         items: [
             {label: 'Заказы', route: 'orders', icon: 'bi-cart3'},
-            {label: 'Товары', route: 'order-products', icon: 'bi-box-seam'},
         ],
     },
 ];
