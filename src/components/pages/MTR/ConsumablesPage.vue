@@ -2,15 +2,15 @@
 <template>
     <div class="consumables-page">
         <div class="row g-2 align-items-center mb-3">
-            <div class="col-12 col-xl"><input v-model="search" type="search" class="form-control form-control-sm" placeholder="Поиск по наименованию" aria-label="Поиск расходника"></div>
+            <div class="col-12 col-xl"><input v-model="search" type="search" class="form-control form-control-sm" placeholder="Поиск по наименованию" aria-label="Поиск по наименованию"></div>
             <div v-if="isGlobal" class="col-6 col-xl-2"><select v-model="agreementFilter" class="form-select form-select-sm" aria-label="Фильтр договора"><option value="">Все договоры</option><option value="none">Не указан</option><option v-for="item in agreements" :key="item.ID" :value="String(item.ID)">{{ agreementLabel(item.ID) }}</option></select></div>
             <div class="col-6 col-xl-2"><select v-model="categoryFilter" class="form-select form-select-sm" aria-label="Фильтр категории"><option value="">Все категории</option><option value="none">Не указана</option><option v-for="item in categories" :key="item.ID" :value="String(item.ID)">{{ item.name }}</option></select></div>
             <div class="col-12 col-xl-auto d-flex gap-2 justify-content-end flex-wrap">
-                <button class="btn btn-outline-primary btn-sm" :disabled="loading || deleting || !referencesReady" @click="editor.open()"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Добавить расходник</button>
+                <button class="btn btn-outline-primary btn-sm" :disabled="loading || deleting || !referencesReady" @click="editor.open()"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Добавить {{ stock.item }}</button>
             </div>
         </div>
         <div v-if="error" class="alert alert-danger" role="alert">{{ error }} <button class="btn btn-sm btn-outline-danger ms-2" :disabled="loading" @click="load">Повторить</button></div>
-        <div v-if="loading" class="py-2" role="status">Загружаем расходники…</div>
+        <div v-if="loading" class="py-2" role="status">Загружаем {{ stock.plural.toLowerCase() }}…</div>
         <!-- новый код chat: оформление и пропорции таблицы как в инструментах -->
         <div class="col-12 table-responsive consumables-table-wrap">
             <table class="table table-sm align-middle mb-0 consumables-table">
@@ -22,11 +22,11 @@
                         <td v-if="isGlobal"><router-link v-if="row.agreement_id" :to="{name:'agreement',params:{id:row.agreement_id}}">{{ agreementLabel(row.agreement_id) }}</router-link><span v-else>—</span></td>
                         <td><span v-if="row.category_id" class="category-tag">{{ categoryLabel(row.category_id) }}</span><span v-else>—</span></td>
                         <td><div class="dropdown">
-                            <button type="button" class="btn btn-sm border-0" data-bs-toggle="dropdown" aria-label="Действия с расходником" :disabled="loading || deleting" @focus="prepareMenu" @click="prepareMenu"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button>
+                            <button type="button" class="btn btn-sm border-0" data-bs-toggle="dropdown" aria-label="Действия с записью" :disabled="loading || deleting" @focus="prepareMenu" @click="prepareMenu"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button>
                             <ul class="dropdown-menu dropdown-menu-end"><li><button class="dropdown-item" :disabled="!referencesReady" @click="editor.open(row)">Изменить</button></li><li><button class="dropdown-item text-danger" @click="remove(row)">Удалить</button></li></ul>
                         </div></td>
                     </tr>
-                    <tr v-if="!loading && !filtered.length"><td :colspan="isGlobal ? 7 : 6" class="text-center py-4">Расходники не найдены</td></tr>
+                    <tr v-if="!loading && !filtered.length"><td :colspan="isGlobal ? 7 : 6" class="text-center py-4">{{ stock.plural }} не найдены</td></tr>
                 </tbody>
             </table>
         </div>
@@ -35,6 +35,8 @@
     </div>
 </template>
 <script setup>
+import { useStockSection } from './stockSection.js'
+const stock = useStockSection()
 // --------- новый код chat: фильтрация, справочники, удаление и обновление данных
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
@@ -64,8 +66,8 @@ const filtered = computed(() => {
 const load = async() => {
     const current = ++version; loading.value = true; error.value = ''; referencesReady.value = false;
     const results = await Promise.allSettled([
-        api.get(isGlobal.value ? '/consumables' : `/agreements/${route.params.id}/consumables`),
-        api.get('/agreements'), api.get('/consumable-categories'),
+        api.get(isGlobal.value ? stock.path : `/agreements/${route.params.id}${stock.path}`),
+        api.get('/agreements'), api.get(stock.categoryPath),
     ]);
     if (current !== version) return;
     clearMenus();
@@ -84,10 +86,10 @@ const categoriesChanged = updated => {
     if (categoryFilter.value && categoryFilter.value !== 'none' && !updated.some(row=>String(row.ID)===categoryFilter.value)) categoryFilter.value = '';
 };
 const remove = async row => {
-    if (deleting.value || !window.confirm(`Удалить расходник «${row.name}»?`)) return;
+    if (deleting.value || !window.confirm(`Удалить ${stock.item} «${row.name}»?`)) return;
     const current = version; deleting.value = true; error.value = '';
     try {
-        await api.delete(`/consumables/${row.ID}`);
+        await api.delete(`${stock.path}/${row.ID}`);
         if (current !== version) return;
         clearMenus(); rows.value = rows.value.filter(item=>item.ID!==row.ID);
     } catch(err) { if (current === version) error.value = errorText(err); }

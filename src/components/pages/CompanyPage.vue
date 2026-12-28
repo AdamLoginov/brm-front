@@ -1,4 +1,5 @@
 <script setup>
+import PhoneInput from '../PhoneInput.vue'
 import {computed, onMounted, ref} from 'vue'
 import api from '../../api'
 import {employeeRights} from '../../utils/agreementAccess'
@@ -223,8 +224,9 @@ onMounted(load)
                         </label>
                         <label v-else :class="{'registration-field': ['INN','KPP','OGRN','OKPO'].includes(key)}">
                             {{ labels[key] }}<span v-if="key==='Name'" class="text-danger"> *</span>
-                            <input class="form-control form-control-sm mt-1" v-model.trim="draft[key]" :name="key"
-                                :type="key==='Email'?'email':key==='Phone'?'tel':'text'"
+                            <PhoneInput v-if="key==='Phone'" class="form-control form-control-sm mt-1" v-model="draft[key]" :name="key" />
+                            <input v-else class="form-control form-control-sm mt-1" v-model.trim="draft[key]" :name="key"
+                                :type="key==='Email'?'email':'text'"
                                 :inputmode="sizes[key]?'numeric':undefined" :maxlength="sizes[key]||500"
                                 :pattern="sizes[key]?'[0-9]{'+sizes[key]+'}':undefined"
                                 :placeholder="sizes[key]?sizes[key]+' цифр':''" :required="key==='Name'">

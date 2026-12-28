@@ -32,7 +32,9 @@
                         <th v-if="links">Ссылка</th>
                     </tr></thead>
                     <tbody><tr v-for="(m,i) in row.items" :key="m.ID">
-                        <td>{{ i+1 }}</td><td class="text-start w-100">{{ m.name || '—' }}<small v-if="m.comment" class="d-block text-secondary">{{ m.comment }}</small></td>
+                        <td>{{ i+1 }}</td><td class="text-start w-100">{{ m.name || '—' }}
+                          <span v-if="m.received" class="badge bg-success-subtle text-success ms-1">Получено</span>
+                          <small v-if="m.comment" class="d-block text-secondary">{{ m.comment }}</small></td>
                         <td v-if="has('category')">{{ m.category || '—' }}</td>
                         <td v-if="has('delivery_date')">{{ dateText(m.delivery_date) }}</td>
                         <td v-if="has('quantity')">{{ m.quantity ?? '—' }}</td>

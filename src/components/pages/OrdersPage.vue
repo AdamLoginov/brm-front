@@ -81,7 +81,10 @@
                   <td class="text-end text-nowrap">{{ row.product.price_order > 0 ? money(Math.round(row.product.price_order*100)) : '—' }}</td>
                 </template>
                 <td class="text-end text-nowrap fw-semibold">{{ money(row.cents) }} <i v-if="row.partial" :title="partialHint" :aria-label="partialHint" class="bi bi-info-circle text-secondary"></i></td>
-                <td><span class="badge" :style="{background:row.status.bg,color:row.status.color}"><i class="bi me-1" :class="'bi-'+row.status.icon"></i>{{ row.status.label }}</span></td>
+                <td><span class="badge" :style="{background:row.status.bg,color:row.status.color}"><i class="bi me-1" :class="'bi-'+row.status.icon"></i>{{ row.status.label }}</span>
+                  <small v-if="!products && row.receivedCount && row.receivedCount<row.items.length" class="d-block text-success mt-1">Получено {{ row.receivedCount }} из {{ row.items.length }}</small>
+                  <small v-if="row.status.key==='received'" class="d-block mt-1" :style="{color:paymentStatus(row.order).color}">{{ paymentStatus(row.order).label }}</small>
+                </td>
                 <td><button class="btn btn-sm border-0 more" :aria-label="'Действия с заказом № '+row.order.ID" :aria-expanded="menuRow===row" @click="showMenu(row,$event)"><i class="bi bi-three-dots-vertical"></i></button></td>
               </tr>
             </tbody>
@@ -97,7 +100,7 @@
       <template v-if="menuRow">
         <button class="dropdown-item" @click="action('preview')"><i class="bi bi-box-seam"></i>Открыть заказ</button>
         <button class="dropdown-item" @click="action('invoice')"><i class="bi bi-receipt"></i>{{ menuRow.order.status?'Добавить':'Изменить' }} счёт</button>
-        <button v-if="menuRow.status.key!=='paid'" class="dropdown-item" @click="action('pay')"><i class="bi bi-check-circle"></i>Отметить оплаченным</button>
+        <button v-if="!menuRow.order.is_paid" class="dropdown-item" @click="action('pay')"><i class="bi bi-check-circle"></i>Отметить оплаченным</button>
         <button class="dropdown-item" @click="action('status')"><i class="bi bi-arrow-repeat"></i>Изменить статус</button>
         <button class="dropdown-item" @click="action('edit')"><i class="bi bi-pencil"></i>Редактировать</button>
       </template>
@@ -113,13 +116,30 @@
           <i class="bi" :class="'bi-'+s.icon" :style="{color:s.color}" aria-hidden="true"></i>
           <span :class="{'fw-semibold':target===s.key}">{{ s.label }}</span>
           <span class="form-switch ms-auto p-0 d-flex">
-            <input v-model="target" type="radio" name="order-status" :value="s.key" class="form-check-input m-0" @change="payError=''">
+            <input v-model="target" type="radio" name="order-status" :value="s.key" class="form-check-input m-0" @change="selectStatus(s.key)">
           </span>
         </label>
       </fieldset>
       <div v-if="deleting" class="mb-2">Заказ и его товары будут удалены из списка.</div>
-      <p v-if="pay.order.is_paid && (deleting || target!=='paid')" class="alert alert-warning p-2 mb-0">Связанный расход тоже будет удалён.</p>
-      <template v-else-if="!deleting && target==='paid' && !pay.order.is_paid">
+      <fieldset v-if="!deleting && target==='received'" :disabled="paying" class="mt-3">
+        <label class="d-flex align-items-center gap-2 fw-semibold mb-2">
+          <input type="checkbox" class="form-check-input m-0" :checked="!!pay.items.length && received.length===pay.items.length"
+              :indeterminate="received.length>0 && received.length<pay.items.length"
+              @change="received=$event.target.checked ? pay.items.map(m=>m.ID) : []">
+          Все товары <span class="ms-auto text-secondary">{{ received.length }} из {{ pay.items.length }}</span>
+        </label>
+        <div class="list-group overflow-auto" style="max-height:30vh">
+          <label v-for="m in pay.items" :key="m.ID" class="list-group-item list-group-item-action d-flex align-items-center gap-2 small">
+            <input type="checkbox" class="form-check-input m-0 flex-shrink-0" v-model="received" :value="m.ID">
+            <span class="text-break">{{ m.name || 'Без названия' }}<small v-if="m.delivery_date" class="d-block text-secondary">{{ dateText(m.delivery_date) }}</small></span>
+            <span class="ms-auto text-nowrap">{{ m.quantity }} {{ m.unit }}</span>
+          </label>
+        </div>
+        <small class="d-block text-secondary mt-2">Выбранные товары с категорией добавятся в МТР один раз. Снятие отметок сохранит оплату и записи МТР.</small>
+      </fieldset>
+      <p v-else-if="pay.order.is_paid && (deleting || target!=='paid')" class="alert alert-warning p-2 mb-0">Связанный расход будет удалён. <span v-if="pay.receivedCount && !deleting">Отметки получения снимутся, записи МТР сохранятся.</span></p>
+      <template v-if="needsPayment">
+        <p v-if="target==='received'" class="small mt-2 mb-1 fw-semibold">Вы подтверждаете получение счёта и оплату всего заказа, даже если получена только часть товаров.</p>
         <label v-if="requiresAmount" class="w-100 mb-2">Не все цены указаны. Введите полную сумму оплаты, ₽
           <input type="number" step="0.01" min="0.01" class="form-control form-control-sm mt-1" v-model.number="paidAmount" :disabled="paying">
         </label>
@@ -145,7 +165,7 @@ import OrderCreateModal from './OrderCreateModal.vue'
 import OrderInvoiceModal from './OrderInvoiceModal.vue'
 import OrderDetails from './OrderDetails.vue'
 import WorkOrderDialog from './Agreement/WorkOrderDialog.vue'
-import {summarize,statuses,dateKey,dateText,money,partialHint} from './orderSummary'
+import {summarize,statuses,statusOf,paymentStatus,dateKey,dateText,money,partialHint} from './orderSummary'
 
 const route=useRoute(),router=useRouter()
 const orders=ref([]),agreement=ref(null),loading=ref(true),error=ref('')
@@ -158,7 +178,7 @@ const products=computed(()=>route.name==='order-products')
 const entries=computed(()=>products.value ? rows.value.flatMap(parent=>
     parent.items.map((product,index)=>({
         ...parent,parent,product,key:parent.order.ID+'-'+index,
-        cents:product.cents,partial:false,
+        cents:product.cents,partial:false,status:statusOf(parent.order,[product]),
         delivery:dateText(product.delivery_date || parent.order.delivery_date),
         search:[parent.title,parent.supplier,parent.order.recipient,parent.order.comment,product.name,product.category,product.comment].join(' ').toLowerCase()
     }))
@@ -227,6 +247,7 @@ function action(type,row=menuRow.value){
         payError.value=''
         deleting.value=type==='delete'
         target.value=type==='pay'?'paid':row.status.key
+        received.value=row.items.filter(m=>m.received).map(m=>m.ID)
         paidAmount.value=''
         pay.value=row
     }
@@ -234,8 +255,20 @@ function action(type,row=menuRow.value){
 const target=ref(''), deleting=ref(false), paidAmount=ref('')
 const requiresAmount=computed(()=>pay.value?.partial || !pay.value?.cents)
 const paymentCents=computed(()=>requiresAmount.value?Math.round(Number(paidAmount.value)*100):pay.value.cents)
-const canApply=computed(()=>deleting.value || (target.value!==pay.value.status.key &&
-    (target.value!=='paid' || (paymentCents.value>0 && paymentCents.value>=(pay.value.cents || 0) && (!requiresAmount.value || paymentCents.value/100===paidAmount.value)))))
+const received=ref([])
+function selectStatus(key){
+    payError.value=''
+    if(key==='received' && !received.value.length)received.value=pay.value.items.map(m=>m.ID)
+}
+const needsPayment=computed(()=>!deleting.value && !pay.value?.order.is_paid &&
+    (target.value==='paid' || (target.value==='received' && received.value.length>0)))
+const canApply=computed(()=>{
+    if(deleting.value)return true
+    if(needsPayment.value)return paymentCents.value>0 && paymentCents.value>=(pay.value.cents || 0) &&
+        (!requiresAmount.value || paymentCents.value/100===paidAmount.value)
+    if(target.value==='received')return pay.value.items.some(m=>!!m.received!==received.value.includes(m.ID))
+    return target.value!==paymentStatus(pay.value.order).key
+})
 async function applyChange(){
     if(paying.value || !canApply.value)return
     const row=pay.value,id=row.order.ID,path='/order/'+id
@@ -250,12 +283,13 @@ async function applyChange(){
             const order=orders.value.find(o=>o.ID===id)
             if(order)Object.assign(order,{is_paid:true,status:false,UpdatedAt:data.UpdatedAt})
         }else{
-            await api.patch(path+'/status',{...version,status:target.value})
+            await api.patch(path+'/status',{...version,status:target.value,received_ids:target.value==='received'?received.value:undefined,
+                cents:needsPayment.value?paymentCents.value:undefined})
             await load()
         }
         if(preview.value?.order.ID===id)preview.value=rows.value.find(item=>item.order.ID===id) || null
         pay.value=null
-    }catch(e){payError.value=e.response?.status===409?e.response.data:'Не удалось сохранить изменения.'}
+    }catch(e){payError.value=[409,422].includes(e.response?.status)?e.response.data:'Не удалось сохранить изменения.'}
     finally{paying.value=false}
 }
 function closeDialogs(){
@@ -304,7 +338,7 @@ watch(()=>route.query.create,value=>{
 .orders{font:13px/1.45 var(--bs-body-font-family);min-width:0}
 h1{font-size:20px;font-weight:600}
 small,.small{font-size:12px}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);background:#f8f9fa;overflow:hidden}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);background:#f8f9fa;overflow:hidden}
 .stats button{border:0;background:transparent;text-align:left;padding:10px 16px;min-height:68px;transition:background .16s}
 .stats button+button{border-left:1px solid #dee2e6}
 .stats button:hover,.stats button[aria-pressed=true]{background:#edf4ff}

@@ -5,7 +5,7 @@
             <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
                 <div class="modal-content rounded-3">
                     <div class="modal-header">
-                        <h2 id="consumable-category-title" class="modal-title">Категории расходников</h2>
+                        <h2 id="consumable-category-title" class="modal-title">{{ stock.categories }}</h2>
                         <button type="button" class="btn-close" aria-label="Закрыть" :disabled="busy" @click="close"></button>
                     </div>
                     <div class="modal-body">
@@ -35,6 +35,8 @@
 </template>
 
 <script setup>
+import { useStockSection } from './stockSection.js'
+const stock = useStockSection()
 // --------- новый код chat: Bootstrap и API справочника
 import { ref, onBeforeUnmount } from 'vue';
 import { Modal } from 'bootstrap/dist/js/bootstrap.bundle.min.js';
@@ -49,7 +51,7 @@ const errorText = err => typeof err.response?.data === 'string' ? err.response.d
 const reset = () => { name.value = ''; editingID.value = null; };
 const load = async () => {
     loading.value = true;
-    try { const {data} = await api.get('/consumable-categories'); if (!disposed) categories.value = data || []; }
+    try { const {data} = await api.get(stock.categoryPath); if (!disposed) categories.value = data || []; }
     finally { loading.value = false; }
 };
 const open = async () => {
@@ -70,7 +72,7 @@ const save = async () => {
     busy.value = true; error.value = '';
     try {
         const payload = { name: name.value.trim() };
-        const response = editingID.value ? await api.patch(`/consumable-categories/${editingID.value}`, payload) : await api.post('/consumable-categories', payload);
+        const response = editingID.value ? await api.patch(`${stock.categoryPath}/${editingID.value}`, payload) : await api.post(stock.categoryPath, payload);
         if (disposed) return;
         categories.value = [...categories.value.filter(row => row.ID !== response.data.ID), response.data].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
         reset(); emit('changed', categories.value);
@@ -81,7 +83,7 @@ const remove = async category => {
     if (busy.value || !window.confirm(`Удалить категорию «${category.name}»? Удаление возможно, только если категория не используется.`)) return;
     busy.value = true; error.value = '';
     try {
-        await api.delete(`/consumable-categories/${category.ID}`);
+        await api.delete(`${stock.categoryPath}/${category.ID}`);
         if (disposed) return;
         categories.value = categories.value.filter(row => row.ID !== category.ID);
         if (editingID.value === category.ID) reset();

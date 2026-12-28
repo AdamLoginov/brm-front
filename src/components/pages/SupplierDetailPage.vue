@@ -57,7 +57,9 @@
               <td class="ps-3 text-nowrap">№ {{ order.ID }}<small class="d-block text-secondary">{{ new Date(order.CreatedAt).toLocaleDateString('ru-RU') }}</small></td>
               <td>{{ order.Agreement }}</td>
               <td class="text-break">
-                <div v-for="(item,i) in order.Items" :key="i">{{ item.Name }} · {{ item.Quantity }} {{ item.Unit }}</div>
+                <div v-for="(item,i) in order.Items" :key="i">{{ item.Name }} · {{ item.Quantity }} {{ item.Unit }}
+                  <span v-if="item.Received" class="badge bg-success-subtle text-success">Получено</span>
+                </div>
                 <small class="text-secondary">{{ order.Comment || order.Message }}</small>
               </td>
               <td>{{ order.Recipient || '—' }}</td>
@@ -67,7 +69,7 @@
                 </template>
                 <template v-else>{{ order.DeliveryDate?.split('-').reverse().join('.') || '—' }}</template>
               </td>
-              <td class="pe-3"><span class="badge" :class="order.IsPaid?'text-bg-success':'text-bg-light'">{{ order.IsPaid?'Оплачен':'Не оплачен' }}</span></td>
+              <td class="pe-3"><span class="badge" :class="order.IsPaid?'text-bg-primary':'text-bg-light'">{{ order.IsPaid?'Оплачено':'Не оплачен' }}</span></td>
             </tr></tbody>
           </table>
         </div>

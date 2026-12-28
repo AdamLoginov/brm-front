@@ -5,7 +5,7 @@
             <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
                 <form class="modal-content rounded-3" @submit.prevent="save">
                     <div class="modal-header">
-                        <h2 id="consumable-title" class="modal-title">{{ recordID ? 'Изменить расходник' : 'Добавить расходник' }}</h2>
+                        <h2 id="consumable-title" class="modal-title">{{ recordID ? 'Изменить' : 'Добавить' }} {{ stock.item }}</h2>
                         <button type="button" class="btn-close" :disabled="busy" aria-label="Закрыть" @click="close"></button>
                     </div>
                     <div class="modal-body">
@@ -20,7 +20,7 @@
                                 <div class="col-12">
                                     <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
                                         <label for="consumable-category" class="form-label mb-0">Категория</label>
-                                        <button type="button" class="btn btn-outline-primary btn-sm" @click="openCategories">Категории расходников</button>
+                                        <button type="button" class="btn btn-outline-primary btn-sm" @click="openCategories">{{ stock.categories }}</button>
                                     </div>
                                     <select id="consumable-category" v-model="form.category_id" class="form-select form-select-sm"><option :value="null">Не указана</option><option v-for="category in categories" :key="category.ID" :value="category.ID">{{ category.name }}</option></select>
                                 </div>
@@ -37,6 +37,8 @@
     <ConsumableCategoryModal ref="categoryModal" @changed="categoriesChanged" @closed="resumeEditor" />
 </template>
 <script setup>
+import { useStockSection } from './stockSection.js'
+const stock = useStockSection()
 // --------- новый код chat: необязательные связи и положительное целое количество
 import { reactive, ref, onBeforeUnmount } from 'vue';
 import { Modal } from 'bootstrap/dist/js/bootstrap.bundle.min.js';
@@ -79,14 +81,14 @@ const save = async() => {
     const quantity = Number(form.quantity);
     if (!form.name.trim() || !form.added_date || !Number.isSafeInteger(quantity) || quantity <= 0) { error.value = 'Укажите наименование, дату и положительное целое количество.'; return; }
     const missing = [!form.agreement_id ? 'договор' : '', !form.category_id ? 'категория' : ''].filter(Boolean);
-    if (missing.length && !window.confirm(`Не заполнены: ${missing.join(', ')}. Сохранить расходник без этих данных?`)) return;
+    if (missing.length && !window.confirm(`Не заполнены: ${missing.join(', ')}. Сохранить ${stock.item} без этих данных?`)) return;
     busy.value = true; error.value = '';
     try {
         const payload = {...form,name:form.name.trim(),quantity,agreement_id:form.agreement_id ? Number(form.agreement_id) : null,category_id:form.category_id ? Number(form.category_id) : null};
-        if (recordID.value) await api.put(`/consumables/${recordID.value}`,payload); else await api.post('/consumables',payload);
+        if (recordID.value) await api.put(`${stock.path}/${recordID.value}`,payload); else await api.post(stock.path,payload);
         if (disposed) return;
         modal?.hide(); emit('saved');
-    } catch(err) { if (!disposed) error.value = typeof err.response?.data === 'string' ? err.response.data.trim() : 'Не удалось сохранить расходник.'; }
+    } catch(err) { if (!disposed) error.value = typeof err.response?.data === 'string' ? err.response.data.trim() : `Не удалось сохранить ${stock.item}.`; }
     finally { busy.value = false; }
 };
 defineExpose({open});

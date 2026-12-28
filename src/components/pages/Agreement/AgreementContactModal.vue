@@ -17,7 +17,8 @@
                                 <div v-for="field in communicationFields" :key="field.key" class="col-md-6">
                                     <h3 class="contact-field-title">{{ field.title }}</h3>
                                     <div v-for="(_, index) in form[field.key]" :key="index" class="input-group input-group-sm mb-2">
-                                        <input v-model="form[field.key][index]" :type="field.type" :maxlength="field.limit" :aria-label="`${field.label} ${index + 1}`" :placeholder="field.placeholder" class="form-control">
+                                        <PhoneInput v-if="field.key === 'phones'" v-model="form.phones[index]" :aria-label="'Телефон ' + (index + 1)" class="form-control" />
+                                        <input v-else v-model="form[field.key][index]" :type="field.type" :maxlength="field.limit" :aria-label="`${field.label} ${index + 1}`" :placeholder="field.placeholder" class="form-control">
                                         <button type="button" class="btn btn-outline-secondary" :aria-label="`Убрать ${field.label} ${index + 1}`" @click="form[field.key].splice(index, 1)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
                                     </div>
                                     <button type="button" class="btn btn-outline-secondary btn-sm" :disabled="form[field.key].length >= 30" @click="form[field.key].push('')"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>{{ field.add }}</button>
@@ -37,6 +38,7 @@
 </template>
 
 <script setup>
+import PhoneInput from '../../PhoneInput.vue'
 // --------- новый код chat: независимая форма и Bootstrap-модальное окно
 import { reactive, ref, onBeforeUnmount } from 'vue';
 import { Modal } from 'bootstrap/dist/js/bootstrap.bundle.min.js';
@@ -46,7 +48,7 @@ const emit = defineEmits(['saved']);
 const element = ref(null), contactID = ref(null), busy = ref(false), error = ref('');
 const form = reactive({ full_name: '', position: '', phones: [''], emails: [''], comment: '' });
 const communicationFields = [
-    { key: 'phones', title: 'Телефоны', label: 'Телефон', type: 'tel', limit: 100, placeholder: '+7 …', add: 'Добавить телефон' },
+    { key: 'phones', title: 'Телефоны', label: 'Телефон', add: 'Добавить телефон' },
     { key: 'emails', title: 'Электронная почта', label: 'Email', type: 'email', limit: 254, placeholder: 'name@example.ru', add: 'Добавить email' }
 ];
 let modal, disposed = false;

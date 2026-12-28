@@ -18,7 +18,7 @@ export const routeSections = {
  expenses:'expenses',orders:'orders','order-products':'orders',estimates:'estimates','estimate-create':'estimates',
  'agreement-files':'files',
  'agreement-machinery':'tools',
- 'agreement-tools':'tools','agreement-ppe':'ppe','agreement-consumables':'consumables','agreement-payment':'payment',
+ 'agreement-tools':'tools','agreement-ppe':'ppe','agreement-consumables':'consumables','agreement-materials':'consumables','agreement-payment':'payment',
  agreement:'','agreement-update':'',
 };
 export function canAccess(id,section=''){return !!grants.value[id]?.[''] && (!section || !!grants.value[id]?.[section]);}

@@ -8,8 +8,9 @@
         <form v-else id="create-order" class="order-form" @submit.prevent="submit">
             <fieldset :disabled="saving">
                 <label class="form-check form-switch mb-3">
-                    <input id="from-estimate" v-model="fromEstimate" type="checkbox" class="form-check-input" role="switch" @change="changeMode">
-                    <span class="form-check-label fw-semibold">Из сметы</span>
+                    <input id="from-estimate" :checked="fromEstimate" type="checkbox" class="form-check-input" role="switch" disabled>
+                    <span class="fw-semibold">Из сметы</span>
+                    <small class="ms-2 text-body-tertiary">Отключено</small>
                 </label>
                 <section class="border rounded-3 p-3 mb-3" aria-labelledby="delivery-title">
                     <h3 id="delivery-title" class="fs-6 mb-2"><i class="bi bi-truck text-primary me-2" aria-hidden="true"></i>Доставка</h3>
@@ -174,7 +175,7 @@ onBeforeUnmount(()=>controller.abort())
 const fromEstimate = ref(false), supplier = ref([]), suppliers = ref([])
 const marketplace = computed(()=>suppliers.value.find(s=>s.ID===supplier.value[0])?.marketplace === true)
 const estimateDates = reactive({})
-const categories = ['Инструменты','СИЗ','Расходники','Спецтехника']
+const categories = ['Инструменты','СИЗ','Расходники','Материалы','Спецтехника','Без категории']
 const original = props.order
 const details = reactive({delivery_date:original?.delivery_date || '',comment:original?.comment || '',message:original?.message || ''})
 const employee = ref([]), employees = ref([]), employeesBusy = ref(false), employeeError = ref(false)

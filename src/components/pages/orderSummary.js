@@ -2,12 +2,14 @@ const currency = new Intl.NumberFormat('ru-RU',{style:'currency',currency:'RUB'}
 export const money = cents => cents == null ? '—' : currency.format(cents/100)
 export const partialHint = 'Учтены только позиции с указанной ценой'
 export const statuses = [
-    {key:'',label:'Всего заказов',color:'#0d6efd'},
+    {key:'',label:'Всего заказов',color:'#64748b'},
     {key:'missing',label:'Без счёта',color:'#b42318',bg:'#fce8e6',icon:'file-earmark-x'},
     {key:'waiting',label:'Ожидает оплаты',color:'#856404',bg:'#fff3cd',icon:'clock'},
-    {key:'paid',label:'Оплачено',color:'#146c43',bg:'#d1e7dd',icon:'check-circle'}
+    {key:'paid',label:'Оплачено',color:'#0a58ca',bg:'#cfe2ff',icon:'check-circle'},
+    {key:'received',label:'Получено',color:'#146c43',bg:'#d1e7dd',icon:'box-seam'}
 ]
-export const statusOf = o => statuses[o.is_paid ? 3 : o.status ? 1 : 2]
+export const paymentStatus = o => statuses[o.is_paid ? 3 : o.status ? 1 : 2]
+export const statusOf = (o,items=o.materials) => items?.length && items.every(m=>m.received) ? statuses[4] : paymentStatus(o)
 export function amounts(items) {
     let count=0, cents=0
     for(const item of items){
@@ -36,5 +38,6 @@ export function summarize(order){
     const delivery=dates.length
         ? [...new Set([dates[0],dates.at(-1)])].map(dateText).join(' – ')
         : dateText(order.delivery_date)
-    return {order,items,title,supplier,supplierRoute,created,search,delivery,status:statusOf(order),...amounts(items)}
+    return {order,items,title,supplier,supplierRoute,created,search,delivery,status:statusOf(order),
+        receivedCount:items.filter(m=>m.received).length,...amounts(items)}
 }

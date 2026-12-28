@@ -5,7 +5,7 @@
       <fieldset class="row g-2" :disabled="busy">
         <label class="col-12">ФИО<input v-model.trim="form.full_name" required autocomplete="name" class="form-control form-control-sm mt-1"></label>
         <label class="col-12">Должность<input v-model.trim="form.position" class="form-control form-control-sm mt-1"></label>
-        <label class="col-sm-6">Телефон<input v-model.trim="form.phone_number" type="tel" autocomplete="tel" class="form-control form-control-sm mt-1"></label>
+        <label class="col-sm-6">Телефон<PhoneInput v-model="form.phone_number" class="form-control form-control-sm mt-1" /></label>
         <label class="col-sm-6">Email<input v-model.trim="form.email" type="email" autocomplete="email" class="form-control form-control-sm mt-1"></label>
         <label class="col-12">Комментарий<textarea v-model.trim="form.comment" rows="3" class="form-control form-control-sm mt-1"></textarea></label>
       </fieldset>
@@ -18,6 +18,7 @@
   </WorkOrderDialog>
 </template>
 <script setup>
+import PhoneInput from '../PhoneInput.vue'
 import {reactive,ref} from 'vue';
 import WorkOrderDialog from './Agreement/WorkOrderDialog.vue';
 import api from '../../api';

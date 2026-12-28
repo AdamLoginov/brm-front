@@ -197,12 +197,14 @@ const routes = [
     {path:'', name:'agreement-tools', component:ToolsAgreementpage},
     {path:'ppe', name:'agreement-ppe', component:PpePage}, // новый код chat
     {path:'consumables', name:'agreement-consumables', component:ConsumablesPage}, // новый код chat
+    {path:'materials', name:'agreement-materials', component:ConsumablesPage, meta:{mtrMaterials:true}},
     {path:'machinery', name:'agreement-machinery', component:MachineryPage},
   ] },
   { path: '/mtr', component: MtrPage, meta:{requiresAuth:true, mtrGlobal:true}, children:[
     {path:'', name:'mtr', component:ToolsAgreementpage},
     {path:'ppe', name:'mtr-ppe', component:PpePage}, // новый код chat
     {path:'consumables', name:'mtr-consumables', component:ConsumablesPage}, // новый код chat
+    {path:'materials', name:'mtr-materials', component:ConsumablesPage, meta:{mtrMaterials:true}},
     {path:'machinery', name:'mtr-machinery', component:MachineryPage},
   ] },
   // --------- конец нового кода chat
