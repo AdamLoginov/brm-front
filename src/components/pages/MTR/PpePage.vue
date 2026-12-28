@@ -1,32 +1,51 @@
 <!-- --------- новый код chat: список СИЗ в общем МТР и внутри договора -->
 <template>
     <div class="ppe-page">
+        <div class="d-flex justify-content-end gap-2 flex-wrap mb-2">
+            <button type="button" class="btn btn-outline-success btn-sm" :disabled="loading || deleting || !referencesReady" @click="openAssignment"><i class="bi bi-person-check me-1"></i>Распределить СИЗ</button>
+            <button type="button" class="btn btn-outline-primary btn-sm" :disabled="loading || deleting || !referencesReady" @click="editor.open()"><i class="bi bi-plus-lg me-1"></i>Добавить СИЗ</button>
+        </div>
+        <WorkOrderDialog v-if="assigning" title="Распределить СИЗ" icon="bi-person-check" compact :busy="savingAssignment" @close="assigning=false">
+            <p v-if="!available.length" class="text-secondary mb-0">Нет свободных СИЗ для распределения.</p>
+            <p v-else-if="!activeEmployees.length" class="text-secondary mb-0">Нет доступных сотрудников.</p>
+            <template v-else>
+                <div class="form-label">СИЗ</div>
+                <MultiSelect v-model="itemIds" :options="available" label-key="label" :multiple="false" searchable plain-selection portal :disabled="savingAssignment" placeholder="Выберите СИЗ" search-placeholder="Поиск по наименованию" />
+                <div v-if="chosen" class="small text-secondary mt-1 text-break">{{ chosen.label }} · {{ chosen.quantity ?? 1 }} шт.</div>
+                <div class="form-label mt-3">Ответственный сотрудник</div>
+                <MultiSelect v-model="personIds" :options="activeEmployees" :label-key="fullName" :multiple="false" searchable plain-selection portal :disabled="savingAssignment" placeholder="Выберите сотрудника" search-placeholder="Поиск по ФИО" />
+            </template>
+            <div v-if="assignmentError" role="alert" class="alert alert-danger mt-2 mb-0">{{ assignmentError }}</div>
+            <template #footer>
+                <button class="btn btn-sm btn-outline-secondary" :disabled="savingAssignment" @click="assigning=false">Отмена</button>
+                <button class="btn btn-sm btn-success" :disabled="savingAssignment || !chosen || !personIds.length" @click="assign">Закрепить</button>
+            </template>
+        </WorkOrderDialog>
         <div class="row g-2 align-items-center mb-3">
             <div class="col-12 col-xl"><input v-model="search" type="search" class="form-control form-control-sm" placeholder="Поиск по наименованию" aria-label="Поиск СИЗ"></div>
             <div class="col-6 col-md-3 col-xl-2"><select v-model="sizeFilter" class="form-select form-select-sm" aria-label="Размер"><option value="">Все размеры</option><option value="none">Не указан</option><option v-for="size in sizes" :key="size" :value="'size:'+size">{{ size }}</option></select></div>
-            <div class="col-6 col-md-3 col-xl-2"><select v-model="categoryFilter" class="form-select form-select-sm" aria-label="Категория"><option value="">Все категории</option><option v-for="(label,key) in categoryLabels" :key="key" :value="key">{{ label }}</option></select></div>
+            <div class="col-6 col-md-3 col-xl-2"><select v-model="categoryFilter" class="form-select form-select-sm" aria-label="Сезон"><option value="">Все сезоны</option><option v-for="(label,key) in categoryLabels" :key="key" :value="key">{{ label }}</option></select></div>
             <div class="col-12 col-md-6 col-xl-2"><MultiSelect v-model="employeeFilter" :options="employeeOptions" :multiple="true" :plain-selection="true" label-key="label" search-key="search" placeholder="Все сотрудники" search-placeholder="Поиск по ФИО" /></div>
             <div v-if="isGlobal" class="col-12 col-md-6 col-xl-2"><select v-model="agreementFilter" class="form-select form-select-sm" aria-label="Договор"><option value="">Все договоры</option><option v-for="agreement in agreements" :key="agreement.ID" :value="String(agreement.ID)">{{ agreementLabel(agreement.ID) }}</option></select></div>
-            <div class="col-12 col-xl-auto d-flex justify-content-end"><button class="btn btn-outline-primary btn-sm" :disabled="loading || deleting || !referencesReady" @click="editor.open()"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Добавить СИЗ</button></div>
         </div>
         <div v-if="error" class="alert alert-danger" role="alert">{{ error }} <button class="btn btn-sm btn-outline-danger ms-2" :disabled="loading" @click="load">Повторить</button></div>
         <div v-if="loading" class="py-2" role="status">Загружаем СИЗ…</div>
         <!-- новый код chat: оформление таблицы по аналогии с инструментами -->
         <div class="col-12 table-responsive ppe-table-wrap">
             <table class="table table-sm align-middle mb-0 ppe-table">
-                <thead><tr><th class="text-center">№</th><th class="name-column">Наименование</th><th>Размер</th><th>Категория</th><th v-if="isGlobal">Договор</th><th>Ответственный</th><th class="text-end">Цена, ₽</th><th></th></tr></thead>
+                <thead><tr><th class="text-center">№</th><th class="name-column">Наименование</th><th>Размер</th><th>Сезон</th><th v-if="isGlobal">Договор</th><th>Ответственный</th><th class="text-end">Кол-во</th><th class="text-end">Цена, ₽</th><th></th></tr></thead>
                 <tbody>
                     <tr v-for="(row,index) in filtered" :key="row.ID">
-                        <td class="text-center">{{ index+1 }}</td><td class="name-column">{{ row.name }}</td><td>{{ row.size || '—' }}</td><td><span class="category-tag">{{ categoryLabels[row.category] || '—' }}</span></td>
+                        <td class="text-center">{{ index+1 }}</td><td class="name-column">{{ row.name }} <span v-if="row.used" class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis">Б/У</span></td><td>{{ row.size || '—' }}</td><td><span class="category-tag">{{ categoryLabels[row.category] || '—' }}</span></td>
                         <td v-if="isGlobal"><router-link :to="{name:'agreement',params:{id:row.agreement_id}}">{{ agreementLabel(row.agreement_id) }}</router-link></td>
                         <td><router-link v-if="row.employee_card && employeeRights.view_employees" :to="{name:'employee-card-detail',params:{id:row.employee_card_id}}">{{ shortName(row.employee_card) }}</router-link><span v-else-if="row.employee_card">{{ shortName(row.employee_card) }}</span><span v-else>—</span></td>
-                        <td class="text-end">{{ money(row.price_kopecks) }}</td>
+                        <td class="text-end">{{ row.quantity ?? 1 }}</td><td class="text-end">{{ money(row.price_kopecks) }}</td>
                         <td><div class="dropdown">
                             <button type="button" class="btn btn-sm border-0" data-bs-toggle="dropdown" aria-label="Действия с СИЗ" :disabled="loading || deleting" @focus="prepareMenu" @click="prepareMenu"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i></button>
                             <ul class="dropdown-menu dropdown-menu-end"><li><button class="dropdown-item" :disabled="!referencesReady" @click="editor.open(row)">Изменить</button></li><li><button class="dropdown-item text-danger" @click="remove(row)">Удалить</button></li></ul>
                         </div></td>
                     </tr>
-                    <tr v-if="!loading && !filtered.length"><td :colspan="isGlobal?8:7" class="text-center py-4">СИЗ не найдены</td></tr>
+                    <tr v-if="!loading && !filtered.length"><td :colspan="isGlobal?9:8" class="text-center py-4">СИЗ не найдены</td></tr>
                 </tbody>
             </table>
         </div>
@@ -42,13 +61,14 @@ import { useRoute } from 'vue-router';
 import { Dropdown } from 'bootstrap/dist/js/bootstrap.bundle.min.js';
 import api from '../../../api';
 import MultiSelect from '../../MultiSelect.vue';
+import WorkOrderDialog from '../Agreement/WorkOrderDialog.vue';
 import PpeModal from './PpeModal.vue';
 const route=useRoute();
 const isGlobal=computed(()=>route.meta.mtrGlobal===true);
 const rows=ref([]),agreements=ref([]),employees=ref([]);
 const search=ref(''),sizeFilter=ref(''),categoryFilter=ref(''),agreementFilter=ref(''),employeeFilter=ref([]);
 const loading=ref(false),deleting=ref(false),referencesReady=ref(false),error=ref(''),editor=ref(null);
-const categoryLabels={summer:'Летняя',winter:'Зимняя',demiseason:'Демисезонная'};
+const categoryLabels={summer:'Летний',winter:'Зимний',demiseason:'Демисезонный'};
 let version=0;
 const menus=new Set();
 const clearMenus=()=>{menus.forEach(menu=>menu.dispose());menus.clear();};
@@ -57,6 +77,29 @@ const fullName=employee=>[employee.surname,employee.name,employee.middle_name].f
 const shortName=employee=>[employee.surname,employee.name?.[0]?employee.name[0]+'.':'',employee.middle_name?.[0]?employee.middle_name[0]+'.':''].filter(Boolean).join(' ')||'—';
 const agreementLabel=id=>{const item=agreements.value.find(row=>Number(row.ID)===Number(id));return item?.short_name||item?.name||`Договор № ${id}`;};
 const money=value=>{const cents=BigInt(value||0);return `${(cents/100n).toLocaleString('ru-RU')},${String(cents%100n).padStart(2,'0')}`;};
+const assigning=ref(false),savingAssignment=ref(false),assignmentError=ref('');
+const itemIds=ref([]),personIds=ref([]);
+const available=computed(()=>rows.value.filter(row=>!row.employee_card_id).map(row=>({
+    ID:row.ID,quantity:row.quantity,label:[row.name,row.used && 'Б/У',row.size,categoryLabels[row.category],agreementLabel(row.agreement_id),'№ '+row.ID].filter(Boolean).join(' · ')
+})));
+const chosen=computed(()=>available.value.find(item=>item.ID===itemIds.value[0]));
+const activeEmployees=computed(()=>employees.value.filter(e=>!e.status).sort((a,b)=>fullName(a).localeCompare(fullName(b),'ru')));
+function openAssignment(){
+    itemIds.value=[];personIds.value=[];assignmentError.value='';assigning.value=true;
+}
+watch(()=>route.fullPath,()=>{assigning.value=false;});
+async function assign(){
+    if(!chosen.value || !personIds.value.length || savingAssignment.value)return;
+    savingAssignment.value=true;assignmentError.value='';
+    try{
+        await api.patch('/ppe/'+chosen.value.ID+'/assign',{employee_card_id:personIds.value[0]});
+        assigning.value=false;
+        await load();
+    }catch(err){
+        assignmentError.value=errorText(err);
+        if(err.response?.status===409){itemIds.value=[];await load();}
+    }finally{savingAssignment.value=false;}
+}
 const sizes=computed(()=>[...new Set(rows.value.map(row=>row.size).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ru',{numeric:true})));
 const employeeOptions=computed(()=>{
     const selected=new Map();
