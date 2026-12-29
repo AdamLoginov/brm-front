@@ -20,7 +20,7 @@
 
         <!-- Выпадающий список -->
         <Teleport :to="(portal && selectRef?.closest('.modal')) || 'body'" :disabled="!portal">
-        <div v-if="isOpen" ref="menuRef" class="multi-select-dropdown" :class="{'down-menu':openDown}" style="font-size: 14px;">
+        <div v-if="isOpen" ref="menuRef" class="multi-select-dropdown" :class="{'down-menu':openDown,'compact-scroll':compactScroll}" style="font-size: 14px;">
             <!-- Поиск -->
             <div v-if="searchable" class="mb-2">
                 <input v-model="search" type="text" class="form-control form-control-sm" :placeholder="searchPlaceholder" @click.stop @keydown.enter.prevent> <!-- новый код chat: поиск не отправляет форму -->
@@ -63,6 +63,7 @@ import { createPopper } from '@popperjs/core'
 const props = defineProps({
     disabled: Boolean,
     groupLabel: Function,
+    compactScroll: Boolean,
     portal: Boolean, // вывод поверх ограничивающих контейнеров страницы
     menuMinWidth: { type: Number, default: 0 },
     openDown: Boolean,
@@ -362,6 +363,12 @@ onBeforeUnmount(() => {
     border-radius: 4px;
     cursor: pointer;
 }
+
+.compact-scroll { overflow-x:hidden; scrollbar-width:thin; scrollbar-color:#aab4c1 transparent; }
+.compact-scroll::-webkit-scrollbar { width:5px; height:0; }
+.compact-scroll::-webkit-scrollbar-thumb { background:#aab4c1; border-radius:8px; }
+.compact-scroll .multi-select-option span { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.compact-scroll .form-check-input { flex-shrink:0; }
 
 .multi-select-option:hover {
     background-color: #f8f9fa;

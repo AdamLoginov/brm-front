@@ -25,6 +25,10 @@
                                     <div v-if="busy" class="form-control form-control-sm">{{ selectedLabel }}</div>
                                     <MultiSelect v-else v-model="selectedEmployee" :options="availableEmployees" :multiple="false" :plain-selection="true" :label-key="employeeLabel" placeholder="Не закреплён" search-placeholder="Поиск по ФИО" />
                                     <button v-if="form.employee_card_id" type="button" class="btn btn-sm btn-link p-0 mt-1" @click="form.employee_card_id=null">Снять закрепление</button>
+                                    <template v-if="form.employee_card_id">
+                                        <label class="form-label mt-2 d-block" for="ppe-issue-date">Дата выдачи</label>
+                                        <input id="ppe-issue-date" v-model="form.issue_date" type="date" class="form-control form-control-sm">
+                                    </template>
                                 </div>
                                 <div class="col-12">
                                     <label class="d-flex align-items-center justify-content-between gap-2 bg-body-tertiary rounded-3 px-3 py-1">
@@ -48,12 +52,13 @@ import { Modal } from 'bootstrap/dist/js/bootstrap.bundle.min.js';
 import api from '../../../api';
 import PpeDirectory from './PpeSizes.vue';
 const session=ref(0),pending=ref(false);
+import {dateKey} from '../orderSummary';
 import MoneyInputComponent from '../../MoneyInputComponent.vue';
 import MultiSelect from '../../MultiSelect.vue';
 const props=defineProps({agreementId:{type:[Number,String],default:null},agreements:{type:Array,default:()=>[]},employees:{type:Array,default:()=>[]}});
 const emit=defineEmits(['saved']);
 const element=ref(null),recordID=ref(null),busy=ref(false),error=ref('');
-const form=reactive({name:'',size_id:null,category_id:null,quantity:1,used:false,category:'',price:'0',agreement_id:null,employee_card_id:null});
+const form=reactive({name:'',size_id:null,category_id:null,quantity:1,used:false,category:'',price:'0',agreement_id:null,employee_card_id:null,issue_date:''});
 let modal,disposed=false;
 const employeeLabel=employee=>[employee.surname,employee.name,employee.middle_name].filter(Boolean).join(' ') || `Сотрудник № ${employee.ID}`;
 const availableEmployees=computed(()=>props.employees.filter(row=>!row.status).sort((a,b)=>employeeLabel(a).localeCompare(employeeLabel(b),'ru')));
@@ -73,13 +78,13 @@ const agreementOptions=computed(()=>{
     return options;
 });
 const season=computed({get:()=>form.category?[form.category]:[],set:ids=>{form.category=ids[0]||'';}});
-const selectedEmployee=computed({get:()=>form.employee_card_id?[form.employee_card_id]:[],set:ids=>{form.employee_card_id=ids[0]||null;}});
+const selectedEmployee=computed({get:()=>form.employee_card_id?[form.employee_card_id]:[],set:ids=>{if(form.employee_card_id!==ids[0])form.issue_date=dateKey(new Date());form.employee_card_id=ids[0]||null;}});
 const selectedLabel=computed(()=>{const employee=props.employees.find(row=>row.ID===form.employee_card_id);return employee?employeeLabel(employee):'Не закреплён';});
 const open=(row=null)=>{
     if(busy.value)return;
     recordID.value=row?.ID||null;error.value='';
     const cents=BigInt(row?.price_kopecks||0);
-    Object.assign(form,{name:row?.name||'',size_id:row?.size_id||null,category_id:row?.category_id||null,quantity:row?.quantity??1,used:!!row?.used,category:row?.category||'',price:`${cents/100n}.${String(cents%100n).padStart(2,'0')}`,agreement_id:props.agreementId?Number(props.agreementId):row?.agreement_id||null,employee_card_id:row?.employee_card_id||null});
+    Object.assign(form,{name:row?.name||'',size_id:row?.size_id||null,category_id:row?.category_id||null,quantity:row?.quantity??1,used:!!row?.used,category:row?.category||'',price:`${cents/100n}.${String(cents%100n).padStart(2,'0')}`,agreement_id:props.agreementId?Number(props.agreementId):row?.agreement_id||null,employee_card_id:row?.employee_card_id||null,issue_date:row?.issue_date||''});
     session.value++;
     modal ||= new Modal(element.value,{backdrop:'static',keyboard:false});modal.show();
 };

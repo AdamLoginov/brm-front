@@ -55,7 +55,7 @@
         </div>
         <div v-if="!filtered.length" class="text-center text-secondary py-4">По выбранным условиям {{ products ? 'товаров' : 'заказов' }} нет <button class="btn btn-link btn-sm" @click="reset">Сбросить фильтры</button></div>
         <div v-else class="table-responsive">
-          <table class="table register table-sm align-middle mb-0" :class="{'product-list':products}">
+          <table class="table register table-sm align-middle mb-0" :class="{'product-list':products,'order-list':!history}">
             <thead class="table-light"><tr>
               <th class="text-center">№</th><th>{{ products ? 'Товар' : 'Заказ' }}</th><th v-if="history" :aria-sort="sortAria('recipient')"><button class="btn btn-link p-0 text-body text-decoration-none" @click="sortBy('recipient')">Получатель <i :class="sortIcon('recipient')"></i></button></th><th v-else>Поставщик</th>
               <th :aria-sort="sortAria('created')"><button class="btn btn-link p-0 text-body text-decoration-none" @click="sortBy('created')">Создан <i :class="sortIcon('created')"></i></button></th>
@@ -112,12 +112,13 @@
     </section>
     <div popover="auto" ref="menu" class="order-menu border rounded-3 bg-white py-1 shadow-sm" @toggle="$event.newState==='closed' && (menuRow=null)">
       <template v-if="menuRow">
-        <button class="dropdown-item" @click="action('preview')"><i class="bi bi-box-seam"></i>Открыть заказ</button>
-        <button class="dropdown-item" @click="action('invoice')"><i class="bi bi-receipt"></i>{{ menuRow.order.status?'Добавить':'Изменить' }} счёт</button>
-        <button v-if="!menuRow.order.is_paid" class="dropdown-item" @click="action('pay')"><i class="bi bi-check-circle"></i>Отметить оплаченным</button>
+        <button v-if="!menuRow.order.is_paid" class="dropdown-item text-primary" :disabled="paying" @click="quickPay(menuRow)"><i class="bi bi-check-circle"></i>Оплачено</button>
+        <button v-else-if="!menuRow.order.cancelled && (menuRow.product ? !menuRow.product.received : menuRow.receivedCount < menuRow.items.length)" class="dropdown-item text-success" :disabled="paying" @click="quickReceive(menuRow)"><i class="bi bi-box-seam"></i>Получено</button>
+        <div v-if="quickError" role="alert" class="small text-danger text-wrap px-3 py-1" style="max-width:16rem">{{ quickError }}</div>
         <button class="dropdown-item" @click="action('status')"><i class="bi bi-arrow-repeat"></i>Изменить статус</button>
-        <button v-if="!menuRow.order.cancelled" class="dropdown-item text-danger" @click="action('cancel')"><i class="bi bi-x-circle"></i>Отменить заказ</button>
+        <button class="dropdown-item" @click="action('invoice')"><i class="bi bi-receipt"></i>{{ menuRow.order.status?'Добавить':'Изменить' }} счёт</button>
         <button class="dropdown-item" @click="action('edit')"><i class="bi bi-pencil"></i>Редактировать</button>
+        <button v-if="!menuRow.order.cancelled" class="dropdown-item text-danger" @click="action('cancel')"><i class="bi bi-x-circle"></i>Отменить заказ</button>
       </template>
         <button class="dropdown-item text-danger border-top" @click="action('delete')"><i class="bi bi-trash"></i>Удалить заказ</button>
     </div>
@@ -150,12 +151,12 @@
             <span class="ms-auto text-nowrap">{{ m.quantity }} {{ m.unit }}</span>
           </label>
         </div>
-        <small class="d-block text-secondary mt-2">Выбранные товары с категорией добавятся в МТР один раз. При снятии отметок оплата сохранится.</small>
+        <small class="d-block text-secondary mt-2">В МТР попадут только товары с привязкой к разделу. При снятии отметок оплата сохранится.</small>
       </fieldset>
-      <p v-else-if="pay.order.is_paid && (deleting || !['paid','due'].includes(target))" class="alert alert-warning p-2 mb-0">Связанный расход будет удалён.</p>
+      <p v-else-if="pay.order.is_paid && (deleting || !['paid','due'].includes(target))" class="alert alert-warning p-2 mb-0">Все расходы по заказу будут удалены.</p>
       <p v-if="!deleting && target==='cancelled' && !pay.order.cancelled" class="small mt-2 mb-0">Заказ останется в истории со статусом «Отменён». Вернуть его можно через «Изменить статус».</p>
       <div v-if="resetReceipt" class="alert alert-info p-2 mb-0">
-        Отметки получения снимутся со всех товаров. Оплата и расход сохранятся.
+        Отметки получения снимутся со всех товаров. Оплата и расходы сохранятся.
         <span v-if="statusOf(pay.order,pay.items.map(item=>({...item,received:false})),today).key==='due'">Срок доставки наступил, поэтому заказ перейдёт в «Ожидает получения».</span>
       </div>
       <template v-if="needsPayment">
@@ -163,7 +164,7 @@
         <label v-if="requiresAmount" class="w-100 mb-2">Не все цены указаны. Введите полную сумму оплаты, ₽
           <input type="number" step="0.01" min="0.01" class="form-control form-control-sm mt-1" v-model.number="paidAmount" :disabled="paying">
         </label>
-        <div class="small text-secondary">В расходы компании от вашего имени будет добавлена запись «Заказ» на {{ money(paymentCents || null) }}.</div>
+        <div class="small text-secondary">В расходы компании от вашего имени запишется {{ money(paymentCents || null) }}. По каждой категории создаётся отдельная запись со ссылкой на заказ.</div>
       </template>
       <div v-if="removedItems.length" class="alert alert-warning mt-2 mb-0 p-2" role="alert">
         <strong>Получение будет отменено</strong>
@@ -291,7 +292,7 @@ async function actionFromPreview(type){
 function hideMenu(){menu.value?.hidePopover()}
 async function showMenu(row,event){
     const rect=event.currentTarget.getBoundingClientRect()
-    menuRow.value=row.parent || row
+    menuRow.value=row
     await nextTick()
     const el=menu.value
     if(!el)return
@@ -306,15 +307,14 @@ onBeforeUnmount(()=>{
     window.removeEventListener('scroll',scrollClose,true)
     window.removeEventListener('resize',hideMenu)
 })
-function action(type,row=menuRow.value){
+function action(type,row=menuRow.value?.parent || menuRow.value){
     hideMenu()
-    if(type==='preview')preview.value=row
     if(type==='edit')editing.value=row.order
     if(type==='invoice')invoice.value=row.order
-    if(['pay','status','cancel','delete'].includes(type)){
+    if(['status','cancel','delete'].includes(type)){
         payError.value=''
         deleting.value=type==='delete'
-        target.value=type==='pay'?'paid':type==='cancel'?'cancelled':row.status.key
+        target.value=type==='cancel'?'cancelled':row.status.key
         received.value=row.items.filter(m=>m.received).map(m=>m.ID)
         paidAmount.value=''
         pay.value=row
@@ -350,6 +350,48 @@ const canApply=computed(()=>{
     if(target.value==='received')return pay.value.items.some(m=>!!m.received!==received.value.includes(m.ID))
     return target.value!==paymentStatus(pay.value.order).key
 })
+async function markPaid(row,cents){
+    const {ID,UpdatedAt}=row.order
+    const {data}=await api.post('/order/'+ID+'/pay',{updated_at:UpdatedAt,cents})
+    const order=orders.value.find(o=>o.ID===ID)
+    if(order)Object.assign(order,{is_paid:true,status:false,cancelled:false,UpdatedAt:data.UpdatedAt})
+}
+async function quickPay(row){
+    if(paying.value || row.order.is_paid)return
+    const orderRow=row.parent || row
+    if(orderRow.partial || !(orderRow.cents>0)){
+        quickError.value='Укажите сумму оплаты через «Изменить статус».'
+        return
+    }
+    paying.value=true
+    try{
+        await markPaid(orderRow,orderRow.cents)
+        if(menuRow.value===row)hideMenu()
+    }catch(e){
+        if(menuRow.value===row)quickError.value=[409,422].includes(e.response?.status)?e.response.data:'Не удалось отметить заказ оплаченным.'
+    }finally{paying.value=false}
+}
+async function quickReceive(row){
+    if(paying.value || !row.order.is_paid || row.order.cancelled)return
+    const items=row.product
+        ? row.items.filter(item=>item.received || item.ID===row.product.ID)
+        : row.items
+    if(!items.some(item=>!item.received))return
+    paying.value=true
+    try{
+        await api.patch('/order/'+row.order.ID+'/status',{
+            updated_at:row.order.UpdatedAt,
+            status:'received',
+            received_ids:items.map(item=>item.ID)
+        })
+        if(menuRow.value===row)hideMenu()
+        await load()
+    }catch(e){
+        if(menuRow.value===row)quickError.value=[409,422].includes(e.response?.status)?e.response.data:'Не удалось отметить получение заказа.'
+    }finally{paying.value=false}
+}
+const quickError=ref('')
+watch(menuRow,()=>{quickError.value=''})
 async function applyChange(){
     if(paying.value || !canApply.value)return
     const row=pay.value,id=row.order.ID,path='/order/'+id
@@ -364,9 +406,7 @@ async function applyChange(){
             await api.patch(path+'/status',{...version,status:'received',received_ids:[]})
             await load()
         }else if(target.value==='paid'){
-            const {data}=await api.post(path+'/pay',{...version,cents:paymentCents.value})
-            const order=orders.value.find(o=>o.ID===id)
-            if(order)Object.assign(order,{is_paid:true,status:false,cancelled:false,UpdatedAt:data.UpdatedAt})
+            await markPaid(row,paymentCents.value)
         }else{
             await api.patch(path+'/status',{...version,status:target.value,received_ids:target.value==='received'?received.value:undefined,
                 cents:needsPayment.value?paymentCents.value:undefined})
@@ -457,9 +497,11 @@ small,.small{font-size:12px}
 .register th,.register .btn-link{font:inherit;font-weight:600}
 .register th:first-child{width:44px}
 .register th:nth-child(3){width:19%}
+.register.order-list th:nth-child(3){width:9.5%}
 .register th:nth-child(4),.register th:nth-child(5){width:101px}
 .register.product-list{min-width:1110px}
 .product-list th:nth-child(3){width:15%}
+.order-list.product-list th:nth-child(3){width:7.5%}
 .product-list th:nth-child(6){width:100px}
 .product-list th:nth-child(7){width:125px}
 .register th:nth-last-child(3){width:151px}

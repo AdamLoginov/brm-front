@@ -46,24 +46,6 @@
             </div>
 
             <div class="row g-3 mt-0">
-                <div v-if="canAccess(route.params.id,'orders')" class="col-12">
-                    <section class="detail-panel">
-                        <header class="section-heading"><h2>Заказы <span class="count">{{ agreement.orders.length }}</span></h2><router-link :to="{name: 'orders', params: {id: agreement.ID}}">Все заказы <i class="bi bi-arrow-right"></i></router-link></header>
-                        <div v-if="agreement.orders.length" class="table-responsive">
-                            <table class="table detail-table mb-0">
-                                <thead><tr><th>№</th><th>Статус</th><th>Дата</th><th>Поставщик</th><th>Email</th></tr></thead>
-                                <tbody><tr v-for="order in recentOrders" :key="order.ID">
-                                    <td class="text-secondary">{{ order.ID }}</td>
-                                    <td><span class="record-status" :style="{color:order.state.color,borderColor:order.state.color,background:order.state.bg}">{{ order.state.label }}</span></td>
-                                    <td class="text-nowrap">{{ getOnlyDate(order.CreatedAt) }}</td>
-                                    <td>{{ order.manager_card?.suppliers?.Name || '—' }}</td>
-                                    <td>{{ order.manager_card?.email || '—' }}</td>
-                                </tr></tbody>
-                            </table>
-                        </div>
-                        <div v-else class="empty-state">Заказов пока нет</div>
-                    </section>
-                </div>
                 <div v-if="canAccess(route.params.id,'tools')" class="col-12 col-lg-6">
                     <section class="detail-panel h-100">
                         <header class="section-heading"><h2>Инструменты <span class="count">{{ agreement.tools.length }}</span></h2><router-link :to="{name: 'agreement-tools', params: {id: agreement.ID}}">Все <i class="bi bi-arrow-right"></i></router-link></header>
@@ -97,12 +79,6 @@
     const availableGroups = computed(()=>visibleGroups(navigationGroups, route.params.id)); // новый код chat
     const router = useRouter();
     const agreement = ref(null);
-    import {statusOf} from '../orderSummary';
-    import {useOrderDate} from '../useOrderDate';
-    const today = useOrderDate();
-    const recentOrders = computed(() => recent(agreement.value?.orders || []).map(order => ({
-        ...order, state: statusOf(order, order.materials, today.value)
-    })));
 
     // --------- новый код chat: состояния страницы и разделы договора
     const loading = ref(false);
@@ -119,7 +95,6 @@
                 ...res.data,
                 tools: res.data.tools || [],
                 estimate: res.data.estimate || [],
-                orders: res.data.orders || [],
             };
         } catch (err) {
             errorMessage.value = 'Не удалось загрузить договор. Попробуйте обновить страницу.';
@@ -145,14 +120,6 @@
     };
     // --------- конец нового кода chat
 
-    const getOnlyDate = (time) => {
-        try {
-            const dateTime = formatDate(time);
-            return dateTime.split(" ")[1];
-        } catch (err) {
-            return '—';
-        }
-    };
 
     onMounted(GetAgreementHandler);
 </script>
@@ -181,10 +148,6 @@
 .section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; border-bottom: 1px solid var(--bs-border-color); }
 .section-heading a { font-size: 12px; text-decoration: none; white-space: nowrap; }
 .count { display: inline-block; margin-left: 5px; padding: 2px 6px; border-radius: 5px; font-size: 11px; font-weight: 400; background: var(--bs-tertiary-bg); color: var(--bs-secondary-color); }
-.detail-table th { font-size: 11px; font-weight: 500; color: var(--bs-secondary-color); background: var(--bs-tertiary-bg); white-space: nowrap; }
-.detail-table th, .detail-table td { padding: 10px 16px; vertical-align: middle; }
-.detail-table tbody tr:last-child td { border-bottom: 0; }
-.record-status { display: inline-block; border: 1px solid; border-radius: 5px; padding: 3px 6px; font-size: 11px; white-space: nowrap; }
 .empty-state { padding: 24px 16px; color: var(--bs-secondary-color); text-align: center; }
 .compact-row { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-bottom: 1px solid var(--bs-border-color); overflow-wrap: anywhere; }
 .compact-row:last-child { border-bottom: 0; }
@@ -201,7 +164,6 @@
     .agreement-facts { grid-template-columns: 1fr; gap: 12px; padding: 16px; }
     .quick-navigation { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .quick-link { padding: 10px 8px; gap: 6px; }
-    .detail-table th, .detail-table td { padding: 9px 12px; }
 }
 /* --------- конец нового кода chat */
 </style>

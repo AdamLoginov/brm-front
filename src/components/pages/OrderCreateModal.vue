@@ -45,19 +45,24 @@
                 <h3 class="fs-6 mb-2 d-flex align-items-center gap-2"><i class="bi bi-box-seam text-primary" aria-hidden="true"></i>Товары
                     <span class="badge rounded-pill bg-primary-subtle text-primary">{{ items.length }}</span>
                 </h3>
+                <div v-if="!loading && !categories.length" class="alert alert-warning py-2">Добавьте категорию в разделе «Расходы» → «Категории расходов».</div>
                 <section class="items mb-2" aria-label="Позиции заказа">
                     <div v-for="(item,i) in items" :key="item.key" class="item" role="group" :aria-label="'Позиция '+(i+1)">
                         <span class="item-index">{{ i+1 }}</span>
                         <input required v-model.trim="item.item_name" class="form-control form-control-sm item-name"
                             placeholder="Наименование товара" aria-label="Наименование товара" title="Наименование товара">
-                        <select required v-model="item.category" class="form-select form-select-sm item-category" aria-label="Категория МТР" title="Категория МТР">
-                            <option value="" disabled>Категория МТР</option>
-                            <option v-for="c in categories" :key="c">{{ c }}</option>
-                        </select>
+                        <MultiSelect class="item-category" compact-scroll :menu-min-width="240" :model-value="categorySelection(item)" :options="categoryOptions(item)"
+                            label-key="label" :multiple="false" searchable plain-selection portal :disabled="saving || item.categoryLocked"
+                            :title="item.categoryLocked ? 'Для смены категории отмените получение товара' : 'Категория расходов'"
+                            placeholder="Категория расходов" search-placeholder="Поиск категории" aria-label="Категория расходов"
+                            @update:model-value="chooseCategory(item,$event[0])" />
                         <input required type="number" step="any" min="0" v-model.number="item.quantity" class="form-control form-control-sm item-count"
                             placeholder="Кол-во" aria-label="Количество" title="Количество">
-                        <input required v-model.trim="item.unit" class="form-control form-control-sm item-unit"
-                            placeholder="Ед. изм." aria-label="Единица измерения" title="Единица измерения">
+                        <select required v-model="item.unit" class="form-select form-select-sm item-unit"
+                            aria-label="Единица измерения" title="Единица измерения">
+                            <option v-if="item.unit && !units.includes(item.unit)" :value="item.unit" hidden>{{ item.unit }}</option>
+                            <option v-for="unit in units" :key="unit" :value="unit">{{ unit }}</option>
+                        </select>
                         <MoneyInputComponent v-model="item.price_order" class="form-control form-control-sm item-price"
                             placeholder="Цена/ед., ₽" aria-label="Цена за единицу, ₽" title="Цена за единицу, ₽"/>
                         <div class="item-extra">
@@ -150,6 +155,7 @@ import {computed, onBeforeUnmount, onMounted, reactive, ref} from 'vue'
 import api from '../../api'
 import WorkOrderDialog from './Agreement/WorkOrderDialog.vue'
 import MultiSelect from '../MultiSelect.vue'
+import {mtrSections} from './MTR/mtrSections'
 import {amounts,money} from './orderSummary'
 import MoneyInputComponent from '../MoneyInputComponent.vue'
 import {fullName} from './wordEmployee.js'
@@ -175,7 +181,31 @@ onBeforeUnmount(()=>controller.abort())
 const fromEstimate = ref(false), supplier = ref([]), suppliers = ref([])
 const marketplace = computed(()=>suppliers.value.find(s=>s.ID===supplier.value[0])?.marketplace === true)
 const estimateDates = reactive({})
-const categories = ['Инструменты','СИЗ','Расходники','Материалы','Спецтехника','Без категории']
+const categories = ref([])
+const choices = computed(()=>categories.value.flatMap(c=>{
+    const sections=mtrSections.filter(section=>c.mtr_sections?.includes(section.global))
+    return (sections.length?sections:[null]).map(section=>({
+        ID:c.ID+':'+(section?.label || 'Без категории'), id:c.ID,
+        label:section ? c.name+' · '+section.label : c.name,
+        category:section?.label || 'Без категории'
+    }))
+}))
+function categorySelection(item){
+    if(!item.expense_category_id)return item.category?['legacy']:[]
+    const options=choices.value.filter(c=>c.id===item.expense_category_id)
+    if(options.length===1)return [options[0].ID]
+    return options.filter(c=>c.category===item.category).map(c=>c.ID)
+}
+function categoryOptions(item){
+    if(!item.expense_category_id && item.category)return [{ID:'legacy',label:item.category+' · старый заказ'},...choices.value]
+    return choices.value
+}
+function chooseCategory(item,id){
+    const option=choices.value.find(c=>c.ID===id)
+    if(!option)return
+    item.expense_category_id=option.id
+    item.category=option.category
+}
 const original = props.order
 const details = reactive({delivery_date:original?.delivery_date || '',comment:original?.comment || '',message:original?.message || ''})
 const employee = ref([]), employees = ref([]), employeesBusy = ref(false), employeeError = ref(false)
@@ -203,7 +233,8 @@ if(original?.recipient){
 }
 onMounted(loadEmployees)
 let key = 0
-const newItem = ()=>({key:++key,item_name:'',category:'',quantity:1,delivery_date:'',price_order:'',unit:'',product_url:''})
+const units = ['шт','кг','т','м','м²','м³','к-т']
+const newItem = ()=>({key:++key,item_name:'',category:'',expense_category_id:0,quantity:1,delivery_date:'',price_order:'',unit:'шт',product_url:''})
 const items = ref([newItem()])
 const summary = computed(()=>amounts(items.value))
 const previousIds = new Map()
@@ -212,8 +243,9 @@ if(original){
     const id=original.supplier_id || original.manager_card?.supplier_id
     if(id) supplier.value=[id]
     if(original.manual && original.materials?.length){
-        items.value=original.materials.map(({ID,item_name,category,quantity,unit,product_url,price_order,delivery_date})=>({
-            key:++key,delivery_date:delivery_date || original.delivery_date || '',price_order:price_order || '',ID,item_name,category,quantity,unit,product_url
+        items.value=original.materials.map(({ID,item_name,category,expense_category_id,quantity,unit,product_url,price_order,delivery_date,received,mtr_posted})=>({
+            categoryLocked:!!(received || mtr_posted),
+            key:++key,delivery_date:delivery_date || original.delivery_date || '',price_order:price_order || '',ID,item_name,category,expense_category_id,quantity,unit:unit || 'шт',product_url
         }))
     } else {
         for(const row of original.materials || []){
@@ -250,7 +282,9 @@ async function load(){
     loadError.value = ''
     try {
         const options = {signal:controller.signal}
-        suppliers.value = (await api.get('/suppliers',options)).data || []
+        const [supplierList,categoryList]=await Promise.all([api.get('/suppliers',options),api.get('/expense-categories',options)])
+        suppliers.value = supplierList.data || []
+        categories.value = categoryList.data || []
         if(original && supplier.value.length && !suppliers.value.some(s=>s.ID===supplier.value[0])){
             suppliers.value.push({ID:supplier.value[0],Name:original.supplier_name || 'Поставщик недоступен'})
         }
@@ -269,7 +303,7 @@ const selected = computed(()=>materials.value.filter(m=>m.ID in quantities))
 const validQuantity = computed(()=>selected.value.every(m=>Number.isFinite(quantities[m.ID]) && quantities[m.ID]>0))
 const ready = computed(()=>!loading.value && !loadError.value && !saving.value && (fromEstimate.value
     ? !catalogBusy.value && supplier.value.length && selected.value.length && validQuantity.value
-    : items.value.every(m=>m.item_name && m.category && m.unit && m.quantity>0 &&
+    : items.value.every(m=>m.item_name && categorySelection(m).length && m.unit && m.quantity>0 &&
         (m.price_order==='' || /^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(m.price_order)))))
 
 function remove(m) {
@@ -294,7 +328,7 @@ async function submit(){
             supplier_name:supplier.value[0]==='new' ? newSupplier.value : '',
             materials:fromEstimate.value
                 ? selected.value.map(m=>({ID:previousIds.get(m.ID),material_id:m.ID,quantity:quantities[m.ID],delivery_date:marketplace.value ? estimateDates[m.ID] || '' : ''}))
-                : items.value.map(({key,...item})=>({...item,delivery_date:marketplace.value ? item.delivery_date : '',price_order:Number(item.price_order)}))
+                : items.value.map(({key,categoryLocked,...item})=>({...item,delivery_date:marketplace.value ? item.delivery_date : '',price_order:Number(item.price_order)}))
         })
         emit('saved')
     }catch(e){
@@ -310,14 +344,12 @@ async function submit(){
 :global(.purchase-dialog .modal-dialog.wide-dialog){max-width:min(1280px,calc(100% - 32px));margin-inline:auto}
 .order-form {font-size:13px}
 .items {container-type:inline-size;border:1px solid var(--bs-border-color);border-radius:.5rem;background:var(--bs-tertiary-bg)}
-.item {display:grid;align-items:center;gap:.5rem;padding:.625rem;grid-template-columns:1.6rem minmax(0,2fr) 10rem 6rem 5.5rem 7rem minmax(0,1fr) auto;grid-template-areas:"idx name category count unit price link remove"}
+.item {display:grid;align-items:center;gap:.5rem;padding:.625rem;grid-template-columns:1.6rem minmax(0,2fr) 13rem 6rem 5.5rem 7rem minmax(0,1fr) auto;grid-template-areas:"idx name category count unit price link remove"}
 .item + .item {border-top:1px solid var(--bs-border-color)}
 .item > * {min-width:0}
 .item-index {grid-area:idx;text-align:center;color:var(--bs-secondary-color);font-variant-numeric:tabular-nums}
 .item-name {grid-area:name}
-.item-category {grid-area:category}
-.item-category:invalid {color:var(--bs-secondary-color)}
-.item-category option {color:var(--bs-body-color)}
+.item-category {grid-area:category;min-width:0}
 .item-count {grid-area:count}
 .item-unit {grid-area:unit}
 .item-price {grid-area:price}
@@ -326,9 +358,9 @@ async function submit(){
 .delivery {flex:0 1 235px;color:var(--bs-secondary-color);font-size:12px}
 .delivery input {min-width:124px;padding-inline:5px}
 @container (min-width:1021px) {
-    .item:has(.delivery) {grid-template-columns:24px minmax(180px,1fr) clamp(148px,13cqw,180px) 84px 80px 105px max(280px,32cqw - 100px) auto}
-    /* В сетке 2fr / 1fr фиксированные 300px внутри названия сокращают долю ссылки на 100px. */
-    .item:not(:has(.delivery)) {grid-template-columns:1.6rem minmax(0,2fr) calc(300px - .5rem) 10rem 6rem 5.5rem 7rem minmax(148px,1fr) auto;grid-template-areas:"idx name name category count unit price link remove"}
+    .item:has(.delivery) {grid-template-columns:24px minmax(0,1fr) clamp(192px,16.9cqw,234px) 84px 80px 105px max(280px,32cqw - 100px) auto}
+    /* На узких экранах уменьшаем фиксированную часть названия. */
+    .item:not(:has(.delivery)) {grid-template-columns:1.6rem minmax(0,2fr) min(26cqw, calc(300px - .5rem)) 13rem 6rem 5.5rem 7rem minmax(148px,1fr) auto;grid-template-areas:"idx name name category count unit price link remove"}
     .item-extra {flex-wrap:nowrap}
     .delivery {flex:0 0 124px}
 }
@@ -349,10 +381,10 @@ async function submit(){
     font-weight:500;
 }
 @container (max-width: 1020px) {
-    .item {grid-template-columns:1.5rem 1fr 10rem 6rem 5.5rem 7rem auto;grid-template-areas:"idx name category count unit price remove" ". link link link link link ."}
+    .item {grid-template-columns:1.5rem 1fr 13rem 6rem 5.5rem 7rem auto;grid-template-areas:"idx name category count unit price remove" ". link link link link link ."}
 }
 @container (max-width: 790px) {
-    .item {grid-template-columns:1.3rem 1fr 1fr auto;grid-template-areas:"idx name name remove" "category category count count" "unit unit price price" "link link link link"}
+    .item {grid-template-columns:1.3rem 1.3fr .7fr auto;grid-template-areas:"idx name name remove" "category category count count" "unit unit price price" "link link link link"}
 }
 @container (max-width: 375px) {
     .item {grid-template-areas:"idx name name remove" "category category category category" "count count unit unit" "price price price price" "link link link link"}

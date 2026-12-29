@@ -16,13 +16,7 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 const route = useRoute();
 const isGlobal = computed(() => route.meta.mtrGlobal === true);
-const tabs = [
-    {label:'Инструменты', global:'mtr', agreement:'agreement-tools'},
-    {label:'СИЗ', global:'mtr-ppe', agreement:'agreement-ppe'},
-    {label:'Расходники', global:'mtr-consumables', agreement:'agreement-consumables'},
-    {label:'Материалы', global:'mtr-materials', agreement:'agreement-materials'},
-    {label:'Спецтехника', global:'mtr-machinery', agreement:'agreement-machinery'},
-];
+import { mtrSections as tabs } from './mtrSections';
 // --------- конец нового кода chat
 </script>
 <style scoped>
