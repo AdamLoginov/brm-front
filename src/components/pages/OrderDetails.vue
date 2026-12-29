@@ -36,6 +36,7 @@
                     <tbody><tr v-for="(m,i) in row.items" :key="m.ID">
                         <td>{{ i+1 }}</td><td class="text-start w-100">{{ m.name || '—' }}
                           <span v-if="m.received" class="badge bg-success-subtle text-success ms-1">Получено</span>
+                          <span v-else-if="m.received_qty>0" class="badge bg-success-subtle text-success ms-1">Получено {{ m.received_qty }} из {{ m.quantity }} {{ m.unit }}</span>
                           <small v-if="m.comment" class="d-block text-secondary">{{ m.comment }}</small></td>
                         <td v-if="has('category')">{{ m.expense_category_name || m.category || '—' }}</td>
                         <td v-if="has('delivery_date')">{{ dateText(m.delivery_date) }}</td>
