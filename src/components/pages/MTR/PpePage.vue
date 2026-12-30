@@ -49,7 +49,7 @@
                             <button type="button" class="btn btn-link text-start p-0 text-break" aria-haspopup="dialog" @click="groupKey=group.key">
                                 {{ group.first.name }}
                             </button>
-                            <span v-if="group.allUsed" class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis ms-1">Б/У</span>
+                            <span v-if="group.usedCount" class="badge rounded-pill bg-secondary-subtle text-secondary-emphasis ms-1">Б/У · {{ group.usedCount }} шт.</span>
                         </td>
                         <td>{{ group.first.size || '—' }}</td>
                         <td><span class="category-tag">{{ categoryLabels[group.first.category] || '—' }}</span></td>
@@ -78,7 +78,7 @@
                 </tbody>
             </table>
         </div>
-        <WorkOrderDialog v-if="currentGroup" :title="currentGroup.first.name" icon="bi-box-seam" :busy="deleting" @close="groupKey=null">
+        <WorkOrderDialog v-if="currentGroup" :title="currentGroup.first.name" icon="bi-box-seam" :busy="deleting || savingUsed" @close="groupKey=null">
             <div class="group-info">
                 <div class="d-flex flex-wrap gap-3 mb-3 text-break">
                     <span>Размер <strong>{{ currentGroup.first.size || '—' }}</strong></span>
@@ -89,8 +89,22 @@
                 <div class="row g-0 bg-light rounded-3 border text-center py-2 mb-3">
                     <div class="col">Свободно<strong class="d-block fs-5 text-success">{{ currentGroup.free }}</strong></div>
                     <div class="col border-start border-end">Закреплено<strong class="d-block fs-5 text-primary">{{ currentGroup.assigned }}</strong></div>
+                    <div class="col border-end">Из них Б/У<strong class="d-block fs-5">{{ currentGroup.usedCount }}</strong></div>
                     <div class="col">Всего<strong class="d-block fs-5">{{ currentGroup.free+currentGroup.assigned }}</strong></div>
                 </div>
+                <form v-if="choosingUsed" id="ppe-used" class="mb-3" @submit.prevent="markUsed">
+                    <h3 class="fs-6">Перевести в Б/У</h3>
+                    <p class="text-secondary mb-2">Укажите количество новых СИЗ для перевода. Выдачи сотрудникам сохранятся.</p>
+                    <div class="list-group">
+                        <label v-for="batch in usedBatches" :key="batch.id" class="list-group-item d-flex gap-2 align-items-center">
+                            <span class="flex-grow-1 text-break">{{ batch.label }}<small class="d-block text-secondary">{{ batch.detail }}</small></span>
+                            <input v-model.number="usedAmounts[batch.id]" type="number" min="0" :max="batch.total" step="1" placeholder="0" class="form-control form-control-sm" style="width: 5rem" :disabled="savingUsed">
+                            <span class="text-nowrap">из {{ batch.total }}</span>
+                        </label>
+                    </div>
+                    <div v-if="usedError" role="alert" class="mt-2 text-danger">{{ usedError }}</div>
+                </form>
+                <template v-else>
                 <h3 class="fs-6"><i class="bi bi-people text-primary me-2"></i>Кому выдано <span class="badge rounded-pill bg-primary-subtle text-primary">{{ recipients.length }}</span></h3>
                 <ul v-if="recipients.length" class="list-group mb-3">
                     <li v-for="person in recipients" :key="person.id" class="list-group-item d-flex justify-content-between gap-2">
@@ -99,12 +113,23 @@
                         <div v-for="[date,count] in person.dates" :key="date" class="text-secondary small">
                             {{ date ? 'Дата выдачи — '+dateText(date) : 'Дата не указана' }} · {{ count }} шт.
                         </div></div>
-                        <strong class="text-nowrap">{{ person.quantity }} шт.</strong>
+                        <strong class="text-nowrap">{{ person.quantity }} шт.<small v-if="person.used" class="d-block text-secondary">Б/У · {{ person.used }} шт.</small></strong>
                     </li>
                 </ul>
                 <p v-else class="text-secondary">СИЗ пока никому не выданы.</p>
+                </template>
             </div>
-            <template #footer><button class="btn btn-primary btn-sm" :disabled="deleting" @click="groupKey=null">Закрыть</button></template>
+            <template #footer>
+                <template v-if="choosingUsed">
+                    <button class="btn btn-outline-secondary btn-sm" :disabled="savingUsed" @click="choosingUsed=false">Отмена</button>
+                    <button class="btn btn-primary btn-sm" form="ppe-used" type="submit" :disabled="savingUsed || !usedTotal">Перевести в Б/У · {{ usedTotal }} шт.</button>
+                </template>
+                <template v-else>
+                <button v-if="usedBatches.length" class="btn btn-outline-secondary btn-sm" @click="usedAmounts={};usedError='';choosingUsed=true">Перевести в Б/У</button>
+                <button class="btn btn-outline-primary btn-sm" :disabled="deleting || !referencesReady" @click="editGroup"><i class="bi bi-pencil me-1"></i>Редактировать</button>
+                <button class="btn btn-primary btn-sm" @click="groupKey=null">Закрыть</button>
+                </template>
+            </template>
         </WorkOrderDialog>
         <PpeModal :key="route.fullPath" ref="editor" :agreement-id="isGlobal?null:route.params.id" :agreements="agreements" :employees="employees" @saved="load" />
     </div>
@@ -114,7 +139,7 @@ import {dateKey,dateText} from '../orderSummary';
 import { employeeRights } from '../../../utils/agreementAccess';
 
 // --------- новый код chat: фильтры по данным списка и общий выбор сотрудников
-import { computed, ref, watch, onBeforeUnmount } from 'vue';
+import { computed, nextTick, ref, watch, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import { Dropdown } from 'bootstrap/dist/js/bootstrap.bundle.min.js';
 import api from '../../../api';
@@ -198,6 +223,54 @@ const filtered=computed(()=>{
 });
 const groupKey=ref(null);
 const currentGroup=computed(()=>groups.value.find(group=>group.key===groupKey.value));
+const choosingUsed=ref(false),savingUsed=ref(false),usedAmounts=ref({}),usedError=ref('');
+watch(groupKey,()=>{choosingUsed.value=false;});
+const usedBatches=computed(()=>{
+    const batches=new Map();
+    for(const row of currentGroup.value?.items || []){
+        if(row.used)continue;
+        const key=JSON.stringify([row.employee_card_id,row.issue_date,row.agreement_id,row.price_kopecks]);
+        if(!batches.has(key))batches.set(key,{
+            id:row.ID,items:[],total:0,
+            label:row.employee_card_id?(fullName(row.employee_card || {}) || 'Сотрудник № '+row.employee_card_id):'Свободные СИЗ',
+            detail:[agreementLabel(row.agreement_id),money(row.price_kopecks)+' ₽',row.issue_date && dateText(row.issue_date)].filter(Boolean).join(' · ')
+        });
+        const batch=batches.get(key);
+        batch.items.push(row);
+        batch.total+=Number(row.quantity);
+    }
+    return [...batches.values()];
+});
+const usedTotal=computed(()=>usedBatches.value.reduce((sum,b)=>sum+Number(usedAmounts.value[b.id]||0),0));
+async function markUsed(){
+    if(savingUsed.value || !usedTotal.value)return;
+    const changes=[],current=version;
+    for(const batch of usedBatches.value){
+        let left=Number(usedAmounts.value[batch.id]||0);
+        if(!Number.isSafeInteger(left) || left<0 || left>batch.total)return;
+        for(const row of batch.items){
+            if(!left)break;
+            const quantity=Math.min(left,row.quantity);
+            changes.push({id:row.ID,quantity,updated_at:row.UpdatedAt});
+            left-=quantity;
+        }
+    }
+    savingUsed.value=true;
+    try{
+        await api.patch('/ppe/used',changes);
+        if(current!==version)return;
+        choosingUsed.value=false;
+        await load();
+    }catch(err){usedError.value=errorText(err);}
+    finally{savingUsed.value=false;}
+}
+async function editGroup(){
+    const items=rows.value.filter(row=>ppeKey(row)===groupKey.value &&
+        (!isGlobal.value || !agreementFilter.value || String(row.agreement_id)===agreementFilter.value));
+    groupKey.value=null;
+    await nextTick();
+    editor.value?.open(items[0],items);
+}
 const recipients=computed(()=>{
     const people=new Map();
     for(const row of currentGroup.value?.items || []){
@@ -206,6 +279,7 @@ const recipients=computed(()=>{
         if(!people.has(id))people.set(id,{id,name:fullName(row.employee_card || {}) || 'Сотрудник № '+id,quantity:0,dates:new Map()});
         const person=people.get(id),date=row.issue_date||'',quantity=Number(row.quantity??1);
         person.quantity+=quantity;
+        person.used=(person.used||0)+(row.used?quantity:0);
         person.dates.set(date,(person.dates.get(date)||0)+quantity);
     }
     return [...people.values()].sort((a,b)=>a.name.localeCompare(b.name,'ru'));
@@ -214,14 +288,14 @@ const groups=computed(()=>{
     const byKey=new Map();
     for(const row of filtered.value){
         const key=ppeKey(row);
-        if(!byKey.has(key))byKey.set(key,{key,first:row,items:[],free:0,assigned:0,samePrice:true,sameEmployee:true,sameAgreement:true,allUsed:true});
+        if(!byKey.has(key))byKey.set(key,{key,first:row,items:[],free:0,assigned:0,samePrice:true,sameEmployee:true,sameAgreement:true,usedCount:0});
         const group=byKey.get(key);
         group.items.push(row);
         group[row.employee_card_id?'assigned':'free']+=Number(row.quantity??1);
         group.samePrice &&= row.price_kopecks===group.first.price_kopecks;
         group.sameEmployee &&= row.employee_card_id===group.first.employee_card_id;
         group.sameAgreement &&= row.agreement_id===group.first.agreement_id;
-        group.allUsed &&= !!row.used;
+        if(row.used)group.usedCount+=Number(row.quantity);
     }
     return [...byKey.values()];
 });

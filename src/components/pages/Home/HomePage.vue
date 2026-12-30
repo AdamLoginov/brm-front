@@ -1,178 +1,562 @@
-<!-- новый код chat: главная страница договора и расчётов -->
 <template>
-    <main class="overview">
-        <header class="overview-head">
-            <h1>Обзор работы</h1>
-            <div class="filters">
-                <label>Период<input v-model="month" type="month" class="form-control form-control-sm"></label>
-                <label>Договор<select v-model="agreement" class="form-select form-select-sm">
-                    <option :value="0">Все договоры</option>
-                    <option v-for="a in agreements" :key="a.ID" :value="a.ID">{{ a.Name }}</option>
-                </select></label>
-            </div>
-        </header>
-        <div v-if="error" class="alert alert-danger" role="alert">{{ error }} <button class="btn btn-link btn-sm" @click="refresh">Повторить</button></div>
-        <div v-else-if="loading" class="panel text-secondary" role="status">Загрузка сводки…</div>
-        <template v-else-if="data">
-            <section class="metrics" aria-label="Показатели месяца">
-                <article v-for="m in metrics" :key="m.label" class="metric">
-                    <div class="metric-head"><span>{{ m.label }}</span><i :class="['bi',m.icon]" aria-hidden="true"></i></div>
-                    <strong>{{ m.value }}</strong><small>{{ m.note }}</small>
-                </article>
-            </section>
-            <div class="middle">
-                <section class="panel activity">
-                    <header>
-                        <h2>Зарплата за месяц</h2>
-                        <strong v-if="data.ForecastDaily" class="text-primary">{{ money(data.ForecastDaily * data.Days.length) }} за месяц</strong>
-                    </header>
-                    <template v-if="chart.length">
-                        <small class="d-flex flex-wrap gap-3">
-                            <span v-if="data.ForecastDaily" class="text-primary">━ Прогноз · {{ money(data.ForecastDaily) }} в день</span>
-                            <span v-if="chart.actual.length" class="actual-label">━ Факт · «Итого» в начислениях</span>
-                        </small>
-                        <div class="plot mt-2" role="group" aria-label="Расходы на зарплату с начала месяца">
-                            <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-                                <polyline v-if="data.ForecastDaily" :points="chart.forecastPoints" fill="none" stroke="currentColor" stroke-opacity="0.5" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-                                <polyline :points="chart.actualPoints" fill="none" stroke="var(--bs-orange)" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-                                <circle v-if="chart.actual.length===1" :cx="chart.x(0)" :cy="chart.y(chart.actual[0])" r="0.1" stroke="var(--bs-orange)" vector-effect="non-scaling-stroke" stroke-width="4" />
-                            </svg>
-                            <div class="track" aria-hidden="true">
-                                <span v-if="data.ForecastDaily" class="point" :style="chart.marker(day,chart.forecast)"></span>
-                                <span v-if="day<chart.actual.length" class="point actual-point" :style="chart.marker(day,chart.actual)"></span>
-                            </div>
-                            <button v-for="(d,i) in data.Days" :key="d.Date" :aria-pressed="day===i" :title="dayText(i)" :aria-label="dayText(i)" @mouseenter="day=i" @focus="day=i" @click="day=i">
-                                <small>{{ i===0 || (i+1)%5===0 ? i+1 : '' }}</small>
-                            </button>
-                        </div>
-                        <div class="day-info">{{ dayText(day) }}</div>
-                        <small v-if="chart.actual.length" class="d-block mt-1">Итог каждого сотрудника распределён по дням пропорционально отработанным часам.</small>
-                    </template>
-                    <p v-else class="text-secondary small">Нет данных для прогноза за выбранный месяц.</p>
-                    <small v-if="data.ForecastMissing" class="d-block mt-1">Не учтены сотрудники без ставки — {{ data.ForecastMissing }}</small>
-                </section>
-                <section class="panel attention">
-                    <header><h2>Требует внимания</h2></header>
-                    <details v-for="item in checks" :key="item.key" class="attention-check">
-                        <summary>{{ item.label }} <b>{{ item.format(sum(item.key)) }}</b></summary>
-                        <template v-if="sum(item.key)">
-                            <router-link v-for="row in data.Rows.filter(r=>r[item.key] && canAccess(r.ID,item.tab))" :key="row.ID" :to="path(row,item.tab)" @click="remember(row,item.tab)">{{ row.Name }} · {{ item.format(row[item.key]) }}</router-link>
-                        </template>
-                        <small v-else>Нет за выбранный период</small>
-                    </details>
-                    <router-link :to="{name:'tasks',query:{filter:'assigned'}}"><span>Мои просроченные задачи на сегодня</span><b>{{ data.Overdue }} ↗</b></router-link>
-                </section>
-            </div>
-            <section class="panel contracts">
-                <header><h2>Сводка по договорам</h2><small>Долг по суточным на {{ dateText(data.BalanceDate) }}</small></header>
-                <div class="table-responsive"><table class="table align-middle mb-0">
-                    <thead><tr><th>Договор</th><th>Работали</th><th>Часы</th><th>Итого к выплате</th><th>Согласовано</th><th>Расходы</th><th>Долг по суточным</th></tr></thead>
-                    <tbody><tr v-for="r in data.Rows" :key="r.ID">
-                        <th>{{ r.Name }}</th><td>{{ r.People }}</td>
-                        <td><router-link v-if="r.MonthID && canAccess(r.ID,'timesheet')" :to="path(r,'timesheet')" @click="remember(r,'timesheet')">{{ number(r.Hours) }}</router-link><span v-else>—</span></td>
-                        <td><router-link v-if="r.MonthID && canAccess(r.ID,'accruals')" :to="path(r,'accruals')" @click="remember(r,'accruals')">{{ money(r.Payable) }}</router-link><span v-else>—</span></td>
-                        <td>{{ r.MonthID ? r.Approved+' из '+(r.Pending+r.Approved) : '—' }}</td>
-                        <td><router-link v-if="canAccess(r.ID,'expenses')" :to="path(r,'expenses')">{{ money(r.Expense) }}</router-link><span v-else>—</span></td>
-                        <td><router-link v-if="r.MonthID && canAccess(r.ID,'daily-allowance')" :to="path(r,'daily-allowance')" @click="remember(r,'daily-allowance')">{{ money(r.AllowanceDebt) }}</router-link><span v-else>{{ money(r.AllowanceDebt) }}</span></td>
-                    </tr></tbody>
-                </table></div><p v-if="!data.Rows.length" class="text-secondary mb-0">Договоров пока нет.</p>
-            </section>
+  <main class="board" :inert="saving">
+    <header class="toolbar">
+      <div class="me-auto">
+        <h1>Главная</h1>
+        <small class="text-secondary">{{ dateText }}</small>
+      </div>
+      <template v-if="ready">
+        <div class="agreements">
+          <MultiSelect
+            v-model="filters.ids"
+            :options="agreements"
+            label-key="Name"
+            placeholder="Все договоры"
+            search-placeholder="Поиск договора"
+            aria-label="Договоры"
+            portal
+            plain-selection
+          />
+        </div>
+        <input
+          type="month"
+          class="form-control form-control-sm"
+          min="1900-01"
+          max="2099-12"
+          aria-label="Месяц и год"
+          v-model="filters.month"
+        />
+        <template v-if="!editing">
+          <button
+            class="btn btn-sm btn-outline-secondary"
+            title="Обновить данные"
+            aria-label="Обновить данные"
+            @click="refresh"
+          >
+            <i class="bi bi-arrow-clockwise"></i>
+          </button>
+          <button class="btn btn-sm btn-primary" @click="begin">
+            <i class="bi bi-gear me-1"></i>Настроить
+          </button>
         </template>
-    </main>
+        <template v-else>
+          <button class="btn btn-sm btn-outline-primary" :disabled="widgets.length >= 60" @click="open(null)">
+            ＋ Добавить виджет
+          </button>
+          <button class="btn btn-sm btn-outline-secondary" @click="reset(0)">Сбросить настройки</button>
+          <button class="btn btn-sm btn-outline-secondary" :disabled="saving" @click="cancel">Отмена</button>
+          <button class="btn btn-sm btn-primary" :disabled="saving || !filters.month" @click="save">
+            Сохранить
+          </button>
+        </template>
+      </template>
+    </header>
+    <div v-if="error" class="alert alert-danger" role="alert">
+      {{ error }} <button v-if="!editing" class="btn btn-sm btn-light" @click="init">Повторить</button>
+    </div>
+    <div v-if="!ready && !error" class="placeholder-glow">
+      <div class="placeholder col-12 rounded-3 bg-secondary" style="height: 130px"></div>
+    </div>
+    <template v-if="ready">
+      <div v-if="editing" class="d-flex flex-wrap gap-1 align-items-center mb-3">
+        <span class="text-secondary me-1">Компоновки</span>
+        <button v-for="(p, i) in presets" :key="p" class="btn btn-sm btn-light border" @click="reset(i)">
+          {{ p }}
+        </button>
+      </div>
+      <div v-if="!widgets.length" class="p-5 bg-white border rounded-3 text-center">
+        Здесь пока нет виджетов.
+        <button
+          class="btn btn-link btn-sm"
+          @click="open(null)"
+        >
+          Добавить виджет
+        </button>
+      </div>
+      <div ref="grid" class="grid" :class="{ editing }" :style="{ height: height + 'px' }">
+        <section
+          v-for="w in widgets"
+          :key="w.id"
+          class="slotbox"
+          :style="position(w)"
+          :class="{ moving: drag?.id === w.id }"
+        >
+          <DashboardWidget :w="w" :reg="reg" :rows="data[w.id]" :caption="caption(w)">
+            <template v-if="editing" #handle
+              ><button
+                class="tool move"
+                title="Переместить"
+                aria-label="Переместить"
+                @pointerdown.prevent="start($event, w, false)"
+              >
+                <i class="bi bi-grip-vertical"></i></button
+            ></template>
+            <template v-if="editing">
+              <div class="controls">
+                <button class="tool" aria-label="Настроить виджет" title="Настроить" @click="open(w)">
+                  <i class="bi bi-gear"></i>
+                </button>
+                <button
+                  class="tool"
+                  aria-label="Дублировать"
+                  title="Дублировать"
+                  :disabled="widgets.length >= 60"
+                  @click="duplicate(w)"
+                >
+                  <i class="bi bi-copy"></i>
+                </button>
+                <button
+                  class="tool text-danger"
+                  aria-label="Удалить виджет"
+                  title="Удалить"
+                  @click="remove(w)"
+                >
+                  <i class="bi bi-x-lg"></i>
+                </button>
+              </div>
+            </template>
+          </DashboardWidget>
+          <button
+            v-if="editing"
+            aria-label="Размер"
+            title="Изменить размер"
+            class="resize tool"
+            @pointerdown.prevent="start($event, w, true)"
+          >
+            <i class="bi bi-arrows-angle-expand"></i>
+          </button>
+        </section>
+      </div>
+    </template>
+    <WidgetSettings
+      v-if="dialog"
+      :editing="selected"
+      :existing="widgets"
+      :agreements="agreements"
+      :reg="reg"
+      :preview="data.preview"
+      @preview="preview = $event"
+      @apply="apply"
+      @close="close"
+    />
+  </main>
 </template>
-
 <script setup>
-import { computed, ref, watch } from 'vue';
-import api from '../../../api';
-import { canAccess } from '../../../utils/agreementAccess'; // новый код chat
-import { rememberSalaryMonth } from '../../../utils/salaryMonthStorage';
-const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Moscow'}).format(new Date());
-const month=ref(today.slice(0,7)), agreement=ref(0), agreements=ref([]);
-const data=ref(null), loading=ref(false), error=ref(''), retry=ref(0);
-const day=ref(0);
-const refresh=()=>retry.value++;
-watch([month,agreement,retry],async ([period,id],previous,onCleanup)=>{
-    const controller=new AbortController();
-    onCleanup(()=>controller.abort());
-    error.value=''; loading.value=true;
-    if (!period) {error.value='Выберите месяц для сводки.'; loading.value=false; return;}
-    try {
-        const response=await api.get('/dashboard',{params:{month:period,agreement:id},signal:controller.signal});
-        if (controller.signal.aborted) return;
-        data.value=response.data;
-        agreements.value=response.data.Agreements || [];
-        const days=response.data.Days;
-        const active=days.findIndex(d=>d.Date===today);
-        day.value=active>=0 ? active : days.length-1;
-    } catch {
-        if (!controller.signal.aborted) error.value='Не удалось загрузить данные главной страницы.';
-    } finally { if (!controller.signal.aborted) loading.value=false; }
-},{immediate:true});
-const fmt=new Intl.NumberFormat('ru-RU',{maximumFractionDigits:2});
-const number=n=>fmt.format(n);
-const money=k=>number(k/100)+' ₽';
-const checks=[
-    {key:'MissingRate',label:'Отработали без ставки',tab:'accruals',format:number},
-    {key:'Pending',label:'Расчёты без согласования',tab:'accruals',format:number},
-    {key:'Refund',label:'Расходы к возмещению за месяц',tab:'expenses',format:money}
-];
-const sum=key=>data.value.Rows.reduce((s,r)=>s+r[key],0);
-const metrics=computed(()=>[
-    {label:'Работали за месяц',value:number(data.value.People),note:'Уникальные сотрудники',icon:'bi-people'},
-    {label:'Отработано часов',value:number(sum('Hours')),note:'Человеко-дней: '+number(data.value.Days.reduce((s,d)=>s+d.People,0)),icon:'bi-clock'},
-    {label:'Итого к выплате',value:money(sum('Payable')),note:'Согласованные выплаты: '+money(sum('ApprovedAmount')),icon:'bi-wallet2'},
-    {label:'Расходы за месяц',value:money(sum('Expense')),note:'К возмещению: '+money(sum('Refund')),icon:'bi-receipt'}
-]);
-const dateText=s=>s.split('-').reverse().join('.');
-const chart=computed(()=>{
-    const {Days,ForecastDaily}=data.value;
-    const forecast=Days.map((_,i)=>ForecastDaily*(i+1));
-    const actual=Days.filter(d=>d.Date<=today).map(d=>d.ActualKopecks);
-    const low=Math.min(0,...actual);
-    const high=Math.max(0,...forecast,...actual);
-    const x=i=>100*(i+0.5)/Days.length;
-    const y=value=>96-92*(value-low)/(high-low || 1);
-    const points=values=>values.map((value,i)=>x(i)+','+y(value)).join(' ');
-    const marker=(i,values)=>({left:x(i)+'%',bottom:(100-y(values[i]))+'%'});
-    return {length:high>low,forecast,actual,x,y,marker,forecastPoints:points(forecast),actualPoints:points(actual)};
-});
-const dayText=i=>{
-    const {forecast,actual}=chart.value;
-    const labels=['С начала месяца по '+dateText(data.value.Days[i].Date)];
-    if (data.value.ForecastDaily) labels.push('Прогноз '+money(forecast[i]));
-    if (i<actual.length) labels.push('Факт '+money(actual[i]));
-    return labels.join(' · ');
-};
-const path=(row,tab)=>'/agreements/'+row.ID+'/'+tab;
-const remember=(row,tab)=>rememberSalaryMonth(row.ID,tab,row.MonthID);
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import api from '../../../api'
+import { accessRevision } from '../../../utils/agreementAccess'
+import MultiSelect from '../../MultiSelect.vue'
+import DashboardWidget from './Dashboard/DashboardWidget.vue'
+import WidgetSettings from './Dashboard/WidgetSettings.vue'
+import { uid, make, presets, registry, layout, pack, requests, periods } from './Dashboard/widgetRegistry'
+const reg = ref({}),
+  agreements = ref([]),
+  today = ref(''),
+  ready = ref(false),
+  error = ref(''),
+  saving = ref(false)
+const widgets = ref([]),
+  filters = ref({ ids: [], month: '' }),
+  editing = ref(false),
+  dialog = ref(false),
+  selected = ref(null),
+  preview = ref(null),
+  data = ref({})
+const clone = (v) => JSON.parse(JSON.stringify(v))
+let backup,
+  loadedMonth,
+  initID = 0,
+  controller,
+  timer
+const refreshKey = ref(0),
+  cache = new Map()
+const dateText = computed(() =>
+  today.value
+    ? new Date(today.value).toLocaleDateString('ru-RU', {
+        weekday: 'long',
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    : '',
+)
+function caption(w) {
+  const m = reg.value[w.key]
+  const period =
+    w.period === 'global'
+      ? new Date((filters.value.month || loadedMonth) + '-01').toLocaleDateString('ru-RU', {
+          year: 'numeric',
+          month: 'long',
+        })
+      : periods[w.period]
+  const when =
+    /day|month/.test(m.Groups) ||
+    ['ends', 'hired', 'left', 'remaining', 'percentDone', 'unmarked'].includes(w.key)
+      ? period
+      : 'На текущую дату'
+  const ids = w.scope === 'all' ? [] : w.scope === 'pick' ? w.ids : filters.value.ids
+  return (
+    when +
+    (ids.length
+      ? ' · ' +
+        agreements.value
+          .filter((a) => ids.includes(a.ID))
+          .map((a) => a.Name)
+          .join(', ')
+      : '')
+  )
+}
+async function init() {
+  const id = ++initID
+  ready.value = false
+  error.value = ''
+  close()
+  editing.value = false
+  cache.clear()
+  data.value = {}
+  try {
+    const [{ data: c }, { data: s }] = await Promise.all([
+      api.get('/dashboard/catalog'),
+      api.get('/dashboard/layout'),
+    ])
+    if (id !== initID) return
+    reg.value = registry(c.metrics)
+    agreements.value = c.agreements || []
+    today.value = c.today
+    loadedMonth = c.today.slice(0, 7)
+    filters.value = { ids: [], month: loadedMonth, ...s?.Filters }
+    if (!filters.value.month) filters.value.month = loadedMonth
+    widgets.value =
+      s?.Version === 1
+        ? clone(s.Widgets)
+            .filter((w) => reg.value[w.key])
+            .map((w) => ({ ...make(reg.value[w.key]), ...w }))
+        : layout(0, reg.value)
+    ready.value = true
+    refreshKey.value++
+  } catch {
+    if (id === initID) error.value = 'Не удалось открыть главную страницу.'
+  }
+}
+onMounted(init)
+watch(accessRevision, init)
+function refresh() {
+  cache.clear()
+  refreshKey.value++
+}
+const keys = computed(() => {
+  if (!ready.value) return ''
+  const plan = {}
+  for (const w of [...widgets.value, ...(preview.value ? [{ ...preview.value, id: 'preview' }] : [])]) {
+    plan[w.id] = requests(w, reg.value, filters.value, today.value)
+  }
+  return JSON.stringify([refreshKey.value, plan])
+})
+watch(
+  keys,
+  (raw) => {
+    clearTimeout(timer)
+    controller?.abort()
+    if (!raw) return
+    const [, plan] = JSON.parse(raw),
+      missing = new Map()
+    const render = (finished = false) => {
+      const next = {}
+      for (const [id, items] of Object.entries(plan)) {
+        const rows = items.map(({ query, k, i }) => {
+          const key = JSON.stringify(query),
+            result = cache.get(key)
+          if (!result || result.until < Date.now()) {
+            missing.set(key, query)
+            return finished ? { k, i, Error: 'Ошибка загрузки' } : null
+          }
+          return { ...result.row, k, i }
+        })
+        if (!rows.includes(null)) next[id] = rows
+      }
+      data.value = next
+    }
+    render()
+    if (!missing.size) return
+    const ctrl = (controller = new AbortController())
+    timer = setTimeout(
+      async () => {
+        try {
+          const queries = [...missing]
+          for (let i = 0; i < queries.length; i += 160) {
+            const chunk = queries.slice(i, i + 160)
+            const res = await api.post(
+              '/dashboard/data',
+              chunk.map((t) => t[1]),
+              { signal: ctrl.signal },
+            )
+            if (ctrl.signal.aborted) return
+            chunk.forEach(([key], j) => cache.set(key, { row: res.data[j], until: Date.now() + 30000 }))
+          }
+        } catch {
+        } finally {
+          if (!ctrl.signal.aborted) render(true)
+        }
+      },
+      dialog.value ? 320 : 70,
+    )
+  },
+  { immediate: true },
+)
+function begin() {
+  backup = clone({ widgets: widgets.value, filters: filters.value })
+  editing.value = true
+}
+function cancel() {
+  widgets.value = backup.widgets
+  filters.value = backup.filters
+  editing.value = false
+  error.value = ''
+  close()
+}
+function reset(n) {
+  if (confirm('Заменить текущую компоновку на «' + presets[n] + '»?')) {
+    widgets.value = layout(n, reg.value)
+    filters.value = { month: loadedMonth, ids: [] }
+  }
+}
+async function save() {
+  if (saving.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    const payload = {
+      Version: 1,
+      Widgets: clone(widgets.value),
+      Filters: {
+        ids: filters.value.ids,
+        month: filters.value.month === loadedMonth ? '' : filters.value.month,
+      },
+    }
+    await api.put('/dashboard/layout', payload)
+    editing.value = false
+  } catch {
+    error.value = 'Не удалось сохранить изменения. Повторите попытку.'
+  } finally {
+    saving.value = false
+  }
+}
+function open(w) {
+  if (!editing.value) begin()
+  selected.value = w
+  dialog.value = true
+}
+function close() {
+  dialog.value = false
+  preview.value = null
+  selected.value = null
+}
+function apply(item) {
+  const w = clone(item)
+  if (selected.value) {
+    w.id = selected.value.id
+    w.x = selected.value.x
+    w.y = selected.value.y
+    Object.assign(selected.value, w)
+  } else widgets.value.push(w)
+  pack(widgets.value)
+  close()
+}
+function duplicate(w) {
+  widgets.value.push({ ...clone(w), id: uid(), title: w.title + ' (копия)', y: 10000 })
+  pack(widgets.value)
+}
+function remove(w) {
+  widgets.value = pack(widgets.value.filter((i) => i.id !== w.id))
+}
+function dirty() {
+  return (
+    editing.value &&
+    (dialog.value ||
+      JSON.stringify(backup) !== JSON.stringify({ widgets: widgets.value, filters: filters.value }))
+  )
+}
+function guard(e) {
+  if (dirty()) {
+    e.preventDefault()
+    e.returnValue = ''
+  }
+}
+onBeforeRouteLeave(() => !dirty() || confirm('Уйти без сохранения изменений?'))
+const grid = ref(null),
+  drag = ref(null)
+const height = computed(() => Math.max(0, ...widgets.value.map((w) => (w.y + w.h) * 74 - 13)))
+function position(w) {
+  return {
+    left: 'calc(' + (w.x * 100) / 12 + '% + ' + (w.x * 13) / 12 + 'px)',
+    top: w.y * 74 + 'px',
+    width: 'calc(' + (w.w * 100) / 12 + '% - ' + (13 - (w.w * 13) / 12) + 'px)',
+    height: w.h * 74 - 13 + 'px',
+    order: w.y * 12 + w.x,
+  }
+}
+function start(e, w, size) {
+  if (!editing.value || e.button !== 0 || grid.value.clientWidth < 760) return
+  drag.value = {
+    ...w,
+    size,
+    left: e.clientX,
+    top: e.clientY,
+    scroll: window.scrollY,
+    original: clone(widgets.value),
+  }
+}
+function move(e) {
+  const d = drag.value
+  if (!d || !grid.value) return
+  const dx = Math.round(((e.clientX - d.left) * 12) / (grid.value.clientWidth + 13)),
+    dy = Math.round((e.clientY - d.top + window.scrollY - d.scroll) / 74)
+  const all = clone(d.original),
+    w = all.find((v) => v.id === d.id)
+  if (d.size) {
+    w.w = Math.min(12 - w.x, d.w + dx)
+    w.h = d.h + dy
+  } else {
+    w.x = d.x + dx
+    w.y = Math.min(80, d.y + dy)
+  }
+  widgets.value = pack(all, w)
+}
+function stop() {
+  if (drag.value) {
+    drag.value = null
+    pack(widgets.value)
+  }
+}
+const listeners = { pointermove: move, pointerup: stop, pointercancel: stop, beforeunload: guard }
+onMounted(() => Object.entries(listeners).forEach(([k, v]) => window.addEventListener(k, v)))
+onUnmounted(() => {
+  initID++
+  controller?.abort()
+  clearTimeout(timer)
+  Object.entries(listeners).forEach(([k, v]) => window.removeEventListener(k, v))
+})
 </script>
-
 <style scoped>
-.overview {max-width:1550px;margin:auto;padding:clamp(14px,2.2vw,32px);color:#192a3e;font-size:14px}
-.overview-head,.panel header,.metric-head,.filters {display:flex;align-items:center;justify-content:space-between;gap:12px}
-.overview-head {margin-bottom:22px;flex-wrap:wrap}
-h1,h2 {margin:0;font-weight:650} h1 {font-size:26px} h2 {font-size:17px}
-.filters {align-items:end;flex-wrap:wrap}.filters label {display:grid;gap:4px;font-size:12px;font-weight:600}.filters select {max-width:300px}
-.metrics,.middle {display:grid;gap:12px;margin-bottom:14px}.metrics {grid-template-columns:repeat(4,minmax(0,1fr))}
-.panel,.metric {background:white;border:1px solid #dce3eb;border-radius:12px;padding:18px}
-.metric-head {font-weight:600}.metric-head i {color:#2969ad;background:#eef5ff;border-radius:8px;padding:4px 8px}
-.metric strong {display:block;margin:10px 0 4px;font-variant-numeric:tabular-nums;font-size:clamp(20px,1.7vw,29px);line-height:1.2}
-small,.day-info {color:#566779}.middle {grid-template-columns:minmax(0,1.6fr) minmax(290px,1fr)}
-.panel header {margin-bottom:12px;flex-wrap:wrap}
-.plot {position:relative;display:flex;height:145px;background:repeating-linear-gradient(to top,transparent 0 31px,#edf1f6 31px 32px)}
-.plot svg {position:absolute;width:100%;height:calc(100% - 18px);overflow:visible;color:var(--bs-primary);pointer-events:none}
-.plot button {position:relative;flex:1;min-width:0;background:transparent;border:0;padding:0;display:flex;flex-direction:column}
-.plot small {height:18px;width:100%;font-size:10px;background:white}
-.plot small {margin-top:auto}
-.track {position:absolute;inset:0 0 18px;pointer-events:none}
-.point {position:absolute;transform:translate(-50%,50%);width:10px;height:10px;border:2px solid white;border-radius:50%;background:var(--bs-primary);box-shadow:0 0 0 3px rgba(13,110,253,.15);transition:left 180ms ease-out,bottom 180ms ease-out}
-.actual-label {color:#b34e00}
-.point.actual-point {background:var(--bs-orange);box-shadow:0 0 0 3px rgba(253,126,20,.15)}
-@media (prefers-reduced-motion:reduce) {.point {transition:none}}
-.day-info {margin-top:8px;font-size:12px}.attention>div,.attention>a {display:flex;gap:10px;align-items:center;justify-content:space-between;border-top:1px solid #edf0f4;padding:9px 0;font-size:13px}.attention b {white-space:nowrap}
-.contracts th,.contracts td {text-align:right;font-size:13px;white-space:nowrap;padding:10px}.contracts th:first-child {text-align:left;white-space:normal}.contracts thead th {background:#f5f7fa;color:#4c6074}.contracts a {text-decoration:none}.contracts a:hover {text-decoration:underline}
-.attention-check {font-size:13px;padding:9px 0;border-top:1px solid #edf0f4}.attention-check summary b {float:right}.attention-check a,.attention-check small {display:block;margin:6px 0 0 12px}
-@media(max-width:1000px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.middle{grid-template-columns:1fr}}
-@media(max-width:540px){.metric,.panel{padding:12px}.metrics,.middle{gap:8px}.filters{width:100%}.filters label{max-width:100%}.metric strong{font-size:19px}.metric-head i{display:none}}
+.board {
+  background: #f5f7fa;
+  padding: 14px;
+  min-height: calc(100vh - 40px);
+  font-size: 13px;
+  border-radius: 12px;
+  container: board / inline-size;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+h1 {
+  font-size: 22px;
+  font-weight: 600;
+  margin: 0 0 2px;
+}
+.toolbar small {
+  font-size: 12px;
+}
+.toolbar input {
+  width: 154px;
+}
+.agreements {
+  width: 236px;
+  max-width: 100%;
+}
+.agreements :deep(.form-select) {
+  font-size: 13px;
+}
+.grid {
+  position: relative;
+}
+.slotbox {
+  position: absolute;
+  transition:
+    top 0.17s,
+    left 0.17s,
+    width 0.17s,
+    height 0.17s;
+  min-width: 0;
+}
+.moving {
+  z-index: 3;
+  transition: none;
+  outline: 2px solid #82b5ff;
+  border-radius: 12px;
+}
+.tool {
+  background: white;
+  border: 0;
+  color: #51647b;
+  padding: 2px 4px;
+  border-radius: 5px;
+}
+.tool:hover {
+  background: #eef5ff;
+  color: #0d6efd;
+}
+.controls {
+  display: flex;
+  gap: 2px;
+}
+.move,
+.resize {
+  touch-action: none;
+  cursor: grab;
+}
+.resize {
+  position: absolute;
+  right: 4px;
+  bottom: 3px;
+  cursor: nwse-resize;
+  color: #0d6efd;
+}
+.editing .slotbox {
+  outline: 1px dashed #9fb6cf;
+  border-radius: 12px;
+}
+@container board (max-width:759px) {
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+    height: auto !important;
+  }
+  .slotbox {
+    position: relative;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+  }
+  .slotbox:has(table),
+  .slotbox:has(svg) {
+    grid-column: 1/-1;
+  }
+  .move,
+  .resize {
+    display: none;
+  }
+}
+@container board (max-width:520px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .agreements {
+    width: 100%;
+    order: 2;
+  }
+  .toolbar input {
+    order: 3;
+  }
+  .toolbar .me-auto {
+    width: 100%;
+  }
+}
 </style>
 

@@ -98,7 +98,6 @@
                   <small v-if="!products && row.receivedCount && row.receivedCount<row.items.length" class="d-block text-success mt-1">Получено {{ row.receivedCount }} из {{ row.items.length }}</small>
                   <small v-if="row.product && hasPart(row.product)" class="d-block text-success mt-1">Получено {{ row.product.received_qty }} из {{ row.product.quantity }} {{ row.product.unit }}</small>
                   <small v-if="!products && row.items.some(hasPart)" class="d-block text-success mt-1">Частично получено</small>
-                  <small v-if="row.status.key==='received'" class="d-block mt-1" :style="{color:paymentStatus(row.order).color}">{{ paymentStatus(row.order).label }}</small>
                 </td>
                 <td v-if="history"><RouterLink :to="{name:'orders',params:{id:row.order.agreement_id},query:{order:row.order.ID}}" @click.stop title="Открыть в договоре" aria-label="Открыть заказ в договоре"><i class="bi bi-box-arrow-up-right"></i></RouterLink></td>
                 <td v-else><button class="btn btn-sm border-0 more" :aria-label="'Действия с заказом № '+row.order.ID" :aria-expanded="menuRow===row" @click="showMenu(row,$event)"><i class="bi bi-three-dots-vertical"></i></button></td>
