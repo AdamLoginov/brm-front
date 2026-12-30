@@ -15,7 +15,7 @@
                 <section class="border rounded-3 p-3 mb-3" aria-labelledby="delivery-title">
                     <h3 id="delivery-title" class="fs-6 mb-2"><i class="bi bi-truck text-primary me-2" aria-hidden="true"></i>Доставка</h3>
                     <div class="row g-2 fw-semibold">
-                        <div :class="marketplace?'col-md-6':'col-md-5'">Поставщик
+                        <div class="col-md-5">Поставщик
                             <MultiSelect class="mt-1 fw-normal" v-model="supplier" :options="supplierOptions" label-key="Name" search-key="Name" :multiple="false" :disabled="saving" portal plain-selection searchable placeholder="Выберите или введите поставщика" search-placeholder="Поиск или новое название">
                                 <template #search-action="{query,select}">
                                     <button v-if="canAddSupplier(query)" type="button" class="btn btn-sm btn-link text-start text-break text-decoration-none w-100" @click.stop="chooseNewSupplier(query,select)">
@@ -25,7 +25,7 @@
                             </MultiSelect>
                             <small v-if="supplier[0]==='new'" class="text-secondary fw-normal">Поставщик будет создан вместе с заказом.</small>
                         </div>
-                        <div :class="marketplace?'col-md-6':'col-md-4'">
+                        <div class="col-md-4">
                             <span id="order-recipient-label">Получатель</span>
                             <MultiSelect class="mt-1 fw-normal employee-picker" aria-labelledby="order-recipient-label"
                                 v-model="employee" :options="employees" label-key="label" :multiple="false"
@@ -37,6 +37,9 @@
                             </button>
                         </div>
                         <label v-if="!marketplace" class="col-md-3">Дата доставки<input type="date" v-model="details.delivery_date" class="form-control form-control-sm mt-1"></label>
+                        <label v-else class="col-md-3">Номер заказа
+                            <input type="text" v-model="details.marketplace_number" class="form-control form-control-sm mt-1" placeholder="Необязательно">
+                        </label>
                         <label class="col-12">Комментарий<textarea rows="1" placeholder="Например, адрес или удобное время доставки" v-model.trim="details.comment" class="form-control form-control-sm mt-1"></textarea></label>
                     </div>
                 </section>
@@ -207,7 +210,7 @@ function chooseCategory(item,id){
     item.category=option.category
 }
 const original = props.order
-const details = reactive({delivery_date:original?.delivery_date || '',comment:original?.comment || '',message:original?.message || ''})
+const details = reactive({delivery_date:original?.delivery_date || '',marketplace_number:original?.marketplace_number || '',comment:original?.comment || '',message:original?.message || ''})
 const employee = ref([]), employees = ref([]), employeesBusy = ref(false), employeeError = ref(false)
 async function loadEmployees(){
     employeesBusy.value = true
@@ -323,6 +326,7 @@ async function submit(){
             UpdatedAt:original?.UpdatedAt,
             manual:!fromEstimate.value, agreement_id:props.agreementId, ...details,
             delivery_date:marketplace.value ? '' : details.delivery_date,
+            marketplace_number:marketplace.value ? details.marketplace_number.trim() : '',
             recipient:employees.value.find(person=>person.ID===employee.value[0])?.name || '',
             supplier_id:supplier.value[0]==='new' ? null : supplier.value[0] ?? null,
             supplier_name:supplier.value[0]==='new' ? newSupplier.value : '',

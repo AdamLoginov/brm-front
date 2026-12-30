@@ -1,5 +1,6 @@
 <template>
   <div class="orders pb-3">
+    <div v-if="copyMessage" class="copy-feedback" :class="{'text-danger':copyFailed}" role="status" aria-live="polite">{{ copyMessage }}</div>
     <section class="bg-white border rounded-3 p-3">
       <header class="d-flex align-items-center justify-content-between gap-2 flex-wrap mb-3">
         <div v-if="!history">
@@ -80,6 +81,9 @@
                     </button>
                     <small class="text-nowrap text-secondary">{{ row.items.length }} поз.</small>
                   </div>
+                  <button v-if="row.order.marketplace_number" type="button" class="number-copy small text-secondary"
+                          :aria-label="'Скопировать номер заказа '+row.order.marketplace_number"
+                          @click.stop="copyNumber(row.order.marketplace_number)">{{ row.order.marketplace_number }}</button>
                 </td>
                 <td v-if="history"><span class="clamp" :title="row.order.recipient">{{ row.order.recipient || '—' }}</span>
                   <small class="clamp text-secondary" :title="row.order.agreementTitle">{{ row.order.agreementTitle }}</small>
@@ -231,6 +235,7 @@
 import {computed,ref,watch,nextTick,onBeforeUnmount} from 'vue'
 import {useRoute,useRouter} from 'vue-router'
 import api from '../../api'
+import {copyPlainText} from '../../utils/copyPlainText'
 import MultiSelect from '../MultiSelect.vue'
 import OrderCreateModal from './OrderCreateModal.vue'
 import OrderInvoiceModal from './OrderInvoiceModal.vue'
@@ -286,7 +291,7 @@ const entries=computed(()=>products.value ? rows.value.flatMap(parent=>
         ...parent,parent,product,key:parent.order.ID+'-'+index,
         cents:product.cents,partial:false,status:statusOf(parent.order,[product],today.value),
         delivery:dateText(product.delivery_date || parent.order.delivery_date),
-        search:[parent.title,parent.supplier,parent.order.recipient,parent.order.comment,product.name,product.category,product.comment].join(' ').toLowerCase()
+        search:[parent.title,parent.order.marketplace_number,parent.supplier,parent.order.recipient,parent.order.comment,product.name,product.category,product.comment].join(' ').toLowerCase()
     }))
 ) : rows.value)
 const suppliers=computed(()=>[
@@ -343,7 +348,22 @@ async function showMenu(row,event){
 function scrollClose(e){if(!menu.value?.contains(e.target))hideMenu()}
 window.addEventListener('scroll',scrollClose,true)
 window.addEventListener('resize',hideMenu)
+const copyMessage=ref(''),copyFailed=ref(false)
+let copyTimer
+async function copyNumber(value){
+    try{
+        await copyPlainText(value)
+        copyFailed.value=false
+        copyMessage.value='Скопировано: '+value
+    }catch{
+        copyFailed.value=true
+        copyMessage.value='Не удалось скопировать. Выделите номер и скопируйте вручную.'
+    }
+    clearTimeout(copyTimer)
+    copyTimer=setTimeout(()=>{copyMessage.value=''},3000)
+}
 onBeforeUnmount(()=>{
+    clearTimeout(copyTimer)
     window.removeEventListener('scroll',scrollClose,true)
     window.removeEventListener('resize',hideMenu)
 })
@@ -537,6 +557,7 @@ async function load(){
 if(props.history)watch(()=>props.history,company=>{
     orders.value=(company.orders || []).map(o=>({
         ID:o.ID,CreatedAt:o.CreatedAt,agreement_id:o.AgreementID,agreementTitle:o.Agreement,
+        marketplace_number:o.MarketplaceNumber,
         supplier_name:company.Name,recipient:o.Recipient,delivery_date:o.DeliveryDate,comment:o.Comment || o.Message,
         is_paid:o.IsPaid,cancelled:o.Cancelled,status:o.Status,manual:o.Manual,attachment_id:o.AttachmentID,
         materials:(o.Items || []).map(m=>({ID:m.ID,item_name:m.Name,quantity:m.Quantity,unit:m.Unit,
@@ -570,6 +591,9 @@ watch(()=>route.query.create,value=>{
 },{immediate:true})
 </script>
 <style scoped>
+.number-copy{display:block;width:fit-content;max-width:100%;padding:0;border:0;background:transparent;text-align:left;overflow-wrap:anywhere;user-select:text;cursor:pointer}
+.number-copy:hover,.number-copy:focus-visible{text-decoration:underline}
+.copy-feedback{position:fixed;right:20px;bottom:20px;z-index:1090;padding:12px 16px;max-width:calc(100vw - 40px);border:1px solid #dfe5ed;border-radius:10px;background:#fff;color:#218259;box-shadow:0 4px 20px #26344518;font-size:13px;overflow-wrap:anywhere}
 .history-title{font-size:18px;font-weight:650}
 .history-title i{display:grid;place-items:center;background:var(--bs-primary-bg-subtle);color:var(--bs-primary);width:36px;height:36px;border-radius:10px;font-size:19px}
 .history-tabs{display:flex;gap:4px;margin-left:auto;padding:3px;min-width:0;overflow-x:auto;white-space:nowrap;background:#f3f5f8;border-radius:8px}

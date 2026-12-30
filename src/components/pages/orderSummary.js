@@ -41,7 +41,7 @@ export function summarize(order,today){
     const title='Заказ № '+order.ID
     const supplier=order.supplier_name || order.manager_card?.suppliers?.Name || ''
     const created=order.CreatedAt ? dateKey(new Date(order.CreatedAt)) : ''
-    const search=[order.ID,'№ '+order.ID,title,supplier,order.recipient,order.comment,order.message,
+    const search=[order.ID,'№ '+order.ID,title,order.marketplace_number,supplier,order.recipient,order.comment,order.message,
         ...items.flatMap(m=>[m.name,m.comment])].join(' ').toLowerCase()
     const supplierID=order.supplier_id || order.manager_card?.supplier_id || order.manager_card?.suppliers?.ID
     const supplierRoute=supplierID && supplier ? {name:'supplier-detail',params:{id:supplierID}} : null
