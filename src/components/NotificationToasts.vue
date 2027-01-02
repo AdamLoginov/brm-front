@@ -15,6 +15,9 @@
                 </button>
             </div>
             </TransitionGroup>
+            <button v-if="visible.length > 2" type="button" class="btn btn-light btn-sm border shadow-sm w-100 pe-auto" @click="dismissAll">
+                Скрыть все уведомления
+            </button>
         </div>
     </Teleport>
 </template>
@@ -29,10 +32,18 @@ let seen = new Set();
 let mounted = false;
 const key = () => 'notification-toast-dismissed:' + state.toastOwner;
 
-// Запоминаем только показанные карточки. Очередь и статус прочтения независимы.
+// Скрытие всплывающих карточек не меняет статус прочтения.
+function remember(items) {
+    items.forEach(item => seen.add(String(item.ID)));
+    try { localStorage.setItem(key(), JSON.stringify([...seen])); } catch { /* Остаётся память вкладки. */ }
+}
+function dismissAll() {
+    remember(state.toastItems);
+    visible.value = [];
+}
 function claim() {
     if (!mounted || document.hidden || !state.toastOwner) return;
-    const limit = Math.max(1, Math.min(5, Math.floor((window.innerHeight - 32) / 180)));
+    const limit = Math.max(1, Math.min(5, Math.floor((window.innerHeight - 80) / 180)));
     if (visible.value.length >= limit) return;
     try {
         const saved = JSON.parse(localStorage.getItem(key()) || '[]');
@@ -41,9 +52,8 @@ function claim() {
     const next = state.toastItems.filter(item => !item.read_at && !seen.has(String(item.ID)))
         .slice(0, limit - visible.value.length);
     if (!next.length) return;
-    next.forEach(item => seen.add(String(item.ID)));
+    remember(next);
     visible.value.push(...next);
-    try { localStorage.setItem(key(), JSON.stringify([...seen])); } catch { /* Остаётся память вкладки. */ }
 }
 function fill() {
     if (!mounted || document.hidden || !state.toastOwner) return;

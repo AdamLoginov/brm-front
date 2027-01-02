@@ -190,8 +190,13 @@
                         <label for="export-month">Весь месяц</label>
                         <input id="export-periods" v-model="exportMode" class="btn-check" name="position-export-mode" type="radio" value="periods">
                         <label for="export-periods">Сравнить два периода</label>
+                        <input id="export-selected" v-model="exportMode" class="btn-check" name="position-export-mode" type="radio" value="selected">
+                        <label for="export-selected" class="export-selected">Выгрузить выбранный период</label>
                     </div>
                 </fieldset>
+                <p v-if="exportMode==='selected' && !periodError" class="mt-3 mb-0 text-center">
+                    С {{ dateLabel(selectedPeriod.from) }} по {{ dateLabel(selectedPeriod.to) }} включительно
+                </p>
                 <template v-if="exportMode==='periods'">
                     <!-- новый код chat: фиксируем края месяца и связываем внутренние даты -->
                     <fieldset :disabled="exporting" class="export-period">
@@ -579,13 +584,18 @@ const secondPeriodStart=computed({
     get:()=>shiftDate(firstPeriodEnd.value,1),
     set:value=>{ firstPeriodEnd.value=shiftDate(value,-1); }
 });
+const selectedPeriod=computed(()=>({from:dateFrom.value || monthStart.value,to:dateTo.value || monthEnd.value}));
 function openExcelDialog(){
-    exportMode.value='month';
+    exportMode.value=dateFrom.value || dateTo.value ? 'selected' : 'month';
     firstPeriodEnd.value=monthStart.value.slice(0,8)+'15';
     excelError.value='';
     excelDialog.value=true;
 }
 const periodError=computed(()=>{
+    if(exportMode.value==='selected'){
+        if(!dateFrom.value && !dateTo.value)return 'Укажите период работ на странице «Работы».';
+        return invalidDates.value ? 'Проверьте даты периода на странице «Работы».' : '';
+    }
     if(exportMode.value!=='periods')return '';
     if(!firstPeriodEnd.value)return 'Выберите конец первого периода или начало второго.';
     if(firstPeriodEnd.value<monthStart.value || firstPeriodEnd.value>=monthEnd.value)return 'В каждом периоде должен быть хотя бы один день выбранного месяца.';
@@ -616,13 +626,16 @@ const exportExcel=async()=>{
     if(exporting.value||!book.value||periodError.value)return;
     const id=route.params.id,bookId=route.params.bookId,month=book.value.month,year=book.value.year;
     const compare=exportMode.value==='periods';
-    const params=compare?{from1:monthStart.value,to1:firstPeriodEnd.value,from2:secondPeriodStart.value,to2:monthEnd.value}:{};
+    const params=compare ? {from1:monthStart.value,to1:firstPeriodEnd.value,from2:secondPeriodStart.value,to2:monthEnd.value}
+        : exportMode.value==='selected' ? selectedPeriod.value : {};
     exporting.value=true;excelError.value='';
     try{
         const response=await api.get(`/agreements/${id}/work-orders/books/${bookId}/positions/excel`,{responseType:'blob',params});
         if(id!==route.params.id || bookId!==route.params.bookId)return;
         const url=URL.createObjectURL(response.data),link=document.createElement('a');
-        link.href=url;link.download=compare?`Работы_по_позициям_${params.from1}_${params.to1}__${params.from2}_${params.to2}.xlsx`:`Работы_по_позициям_${String(month).padStart(2,'0')}_${year}.xlsx`;
+        const suffix=compare ? `${params.from1}_${params.to1}__${params.from2}_${params.to2}`
+            : params.from ? `${params.from}_${params.to}` : `${String(month).padStart(2,'0')}_${year}`;
+        link.href=url;link.download=`Работы_по_позициям_${suffix}.xlsx`;
         document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
         excelDialog.value=false;
     }catch(e){if(id===route.params.id && bookId===route.params.bookId)excelError.value=e.response?.data instanceof Blob?await e.response.data.text():workError(e);}
@@ -1055,6 +1068,7 @@ onBeforeUnmount(()=>version++);
 .export-label { float: none; width: auto; margin-bottom: 6px; font-size: 13px; font-weight: 600; }
 .export-modes { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 3px; padding: 3px; border: 1px solid var(--bs-border-color); border-radius: 8px; background: var(--bs-tertiary-bg); }
 .export-modes label { display: grid; place-items: center; padding: 5px 8px; border: 1px solid transparent; border-radius: 5px; line-height: 1.3; text-align: center; cursor: pointer; }
+.export-selected { grid-column: 1 / -1; }
 .export-modes .btn-check:checked + label { border-color: var(--bs-border-color); background: var(--bs-body-bg); color: var(--bs-primary); font-weight: 600; }
 .export-modes .btn-check:focus-visible + label { outline: 2px solid var(--bs-primary); }
 .export-period { margin-top: 14px; padding: 0 12px 12px; border: 1px solid var(--bs-border-color); border-radius: 8px; }
